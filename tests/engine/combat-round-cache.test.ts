@@ -55,6 +55,29 @@ describe('independent combat rolls', () => {
     expect(outcomes).toHaveLength(13)
   })
 
+  it('preserves deferred probability in two-sided repair cycles', () => {
+    const side = {
+      faction: 'ARBOREC',
+      units: { DREADNOUGHT: 4 },
+      abilities: { DURANIUM_ARMOR: true },
+    }
+    const outcomes = compareWithJointRolls(() =>
+      buildCombatState({
+        system: 'TI4',
+        mode: 'SPACE',
+        attacker: side,
+        defender: side,
+      }),
+    )
+    // Both paths share the cycle solver. Pin its result from the original
+    // engine too, including the low-probability mutual destruction case.
+    expect(outcomes).toHaveLength(29)
+    expect(outcomes.find(o => o.winner === 'draw')?.probability).toBeCloseTo(
+      0.008109433545403893,
+      14,
+    )
+  })
+
   it('preserves the last scripted step at the round limit', () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const side = { faction: 'ARBOREC', units: { FIGHTER: 3 } }

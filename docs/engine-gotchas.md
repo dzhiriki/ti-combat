@@ -594,8 +594,14 @@ a check there too.
   and when that ancestor finalizes the entry goes stale. Do not simply
   discard it — `resolveEntry` substitutes the dependency's own distribution
   via `value(v) = outcomes(v) + Σ deferred(v)[k] · value(k)`, which is exact
-  and, when nothing is left owing, makes the entry unconditional (so it is
-  repaired at most once).
+  and makes the entry unconditional when nothing is left owing.
+  Several dependency paths can lead to the same partially repaired entry.
+  Reuse that repair only while its remaining ancestors are in progress.
+  Once an ancestor finishes, resolve from the original entry to preserve
+  summation order. Only results with no deferred mass can go into the
+  completed side-pair cache. Share the canonical order of a repaired
+  fleet at the next round's hash. End-of-combat abilities still see
+  damage on the original units.
 
 - **"Substitutable" is broader than "unconditional" — this distinction is the
   whole ballgame.** A dependency that owes mass _only to ancestors still in
