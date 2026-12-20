@@ -344,15 +344,18 @@ function reconcileSyncAll(
   scopedDefaults: boolean,
   autoChoices: AutoChoices | undefined,
 ): void {
+  // Every synced parameter reads the same two option models in this pass.
+  const options = {
+    ...state,
+    attacker: { ...state.attacker, optionMetadata: metadata.attacker },
+    defender: { ...state.defender, optionMetadata: metadata.defender },
+  }
   for (const side of ['attacker', 'defender'] as const) {
-    const opponent = side === 'attacker' ? 'defender' : 'attacker'
     reconcileSyncSources(
       abilities[side],
       config[side],
-      metadata[side],
-      metadata[opponent],
       side,
-      state,
+      options,
       combatMode,
       scopedDefaults,
       autoChoices?.[side],
@@ -530,14 +533,13 @@ function relocateUnitTarget(value: string, validList: string[]): string {
 function reconcileSyncSources(
   abilities: readonly RegisteredAbility[],
   params: SideAbilitiesConfig,
-  own: SideOptionMetadata,
-  opponent: SideOptionMetadata,
   side: CombatSide,
   state: OptionState,
   combatMode: CombatMode,
   scopedDefaults: boolean,
   autoChoices: Record<string, string> | undefined,
 ): void {
+  const surfaces = new Set(state.surfaces?.map(surface => surface.id))
   for (const ability of abilities) {
     const syncSources = extractSyncSources(ability)
     if (!syncSources) continue
@@ -549,8 +551,6 @@ function reconcileSyncSources(
     }
 
     for (const source of syncSources) {
-      const sourceMetadata = source.side === 'own' ? own : opponent
-
       const currentValue = abilityParams[source.key]
       const surfaceScoped =
         source.scope === 'planet' ||
@@ -576,12 +576,8 @@ function reconcileSyncSources(
           continue
       }
       const targetSide = sourceSide(side, source)
-      const optionState = {
-        ...state[targetSide],
-        optionMetadata: sourceMetadata,
-      }
       const options = resolveUnitOptions(
-        optionState,
+        state[targetSide],
         {
           combatMode,
           activeSurfaceId: state.activeSurfaceId,
@@ -601,10 +597,6 @@ function reconcileSyncSources(
         },
       )
       const validList = options.map(option => option.value)
-      const maxima = new Map(options.map(option => [option.value, option.max]))
-      const maxFor = source.limit
-        ? (key: string) => maxima.get(key as never) ?? Infinity
-        : undefined
       // Choices made by type drop the surface stored by earlier versions.
       const byType =
         surfaceScoped &&
@@ -612,7 +604,9 @@ function reconcileSyncSources(
       if (Array.isArray(currentValue)) {
         // Options list only units that may fight; entries for absent units
         // stay hidden, so a unit removed and added back keeps its settings.
-        const surfaces = new Set(state.surfaces?.map(surface => surface.id))
+        const maxima = source.limit
+          ? new Map(options.map(option => [option.value as string, option.max]))
+          : undefined
         const keepAbsent =
           surfaceScoped &&
           source.scope !== 'planet' &&
@@ -629,7 +623,7 @@ function reconcileSyncSources(
           byType ? withoutSurfaces(entries) : entries,
           validList,
           source.defaultItemValue,
-          maxFor,
+          maxima ? key => maxima.get(key) ?? Infinity : undefined,
           keepAbsent,
           source.scope !== 'planet',
         )
@@ -718,7 +712,7 @@ export function clampLimitParams(
       for (const source of syncSources) {
         if (!source.limit) continue
         const value = abilityParams[source.key]
-        if (!Array.isArray(value)) continue
+        if (!Array.isArray(value) || value.length === 0) continue
         const targetSide = sourceSide(side, source)
         const sideData = state[targetSide]
         // Clamp against the caps the controls offered, including projected

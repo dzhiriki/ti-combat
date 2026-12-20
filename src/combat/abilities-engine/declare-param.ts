@@ -110,12 +110,16 @@ export function extractDefaults(ability: Ability): Record<string, unknown> {
   return result
 }
 
-/**
- * Extract SyncSourceConfig[] from DeclaredParam entries with `.source`.
- */
+// Reconciliation reads these several times per side. Like defaults, the
+// declarations belong to the static definition, not the live config.
+const syncSourcesCache = new WeakMap<Ability, SyncSourceConfig[]>()
+
+/** Extract SyncSourceConfig[] from DeclaredParam entries with `.source`. */
 export function extractSyncSources(
   ability: Ability,
-): SyncSourceConfig[] | undefined {
+): readonly SyncSourceConfig[] | undefined {
+  const cached = syncSourcesCache.get(ability)
+  if (cached) return cached.length ? cached : undefined
   const raw = ability.params
 
   const result: SyncSourceConfig[] = []
@@ -134,5 +138,6 @@ export function extractSyncSources(
       })
     }
   }
+  syncSourcesCache.set(ability, result)
   return result.length > 0 ? result : undefined
 }
