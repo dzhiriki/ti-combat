@@ -17,16 +17,16 @@ export default {
     faction: 'ARBOREC',
     units: {},
     placements: {
-      space: { INFANTRY: 5, MECH: 2 },
-      [P2]: { INFANTRY: 4, MECH: 1 },
+      space: { INFANTRY: 10, MECH: 2 },
+      [P2]: { INFANTRY: 9, MECH: 1 },
     },
   },
   defender: {
     faction: 'ARBOREC',
     units: {},
     placements: {
-      [P1]: { INFANTRY: 5, MECH: 1, PDS: 1 },
-      [P2]: { INFANTRY: 4, MECH: 1, PDS: 1 },
+      [P1]: { INFANTRY: 10, MECH: 1, PDS: 1 },
+      [P2]: { INFANTRY: 9, MECH: 1, PDS: 1 },
     },
   },
 } satisfies CombatStateConfig

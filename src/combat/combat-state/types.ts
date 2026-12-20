@@ -255,6 +255,11 @@ export type PhaseStep = { phase: MetaPhase[]; data?: unknown } & (
   | {
       kind: 'timing'
       timing: AbilityTiming
+      /** Side that queued this event via ctx.trigger, including nested calls. */
+      triggerSide?: CombatSide
+      /** Marks the start of the scheduler's normal post-roll script.
+       *  A nested assignment or a custom continuation cannot be split. */
+      standardRound?: boolean
       /** In-flight pass state — populated by the ability engine when the
        *  pass parks (e.g. after `ctx.trigger`) or branches; consumed on
        *  resume. Cloned per-branch through `clonePendingSteps` so each

@@ -5,9 +5,12 @@ import path from 'path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+import { combatPlugins } from './vite-plugins/combat.config.ts'
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    ...combatPlugins(),
     {
       name: 'html-branch-title',
       apply: 'serve',
@@ -23,6 +26,7 @@ export default defineConfig({
     },
     react(),
   ],
+  worker: { plugins: combatPlugins },
   experimental: {
     // Bundling helps browser development but adds overhead to Vitest.
     bundledDev: process.env.VITEST !== 'true',

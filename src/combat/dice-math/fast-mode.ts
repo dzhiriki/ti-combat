@@ -14,6 +14,7 @@ import {
 } from './phases/apply-rerolls'
 import { collapseSideOutcomes } from './phases/collapse-side-outcomes'
 import type { Bucket, PreSplit, SideBuckets } from './pre-split'
+import type { HitsDist } from './reroll-strategy'
 import type {
   CollectedDice,
   FlatSource,
@@ -128,6 +129,23 @@ interface SidePlan {
   outcomes: SideOutcome[]
 }
 
+/** One unrestricted combat bucket, kept separate from the opponent's
+ *  distribution so hit assignment can run before the cross product. */
+export function singlePoolHits(
+  dice: SideDiceCollection,
+  collapseThreshold?: number,
+): HitsDist {
+  const sourceMap = buildSourceMap(dice)
+  const pmf = bucketPmf(sourceMap, Object.keys(sourceMap) as Source[])
+  const outcomes = []
+  for (let hits = 0; hits < pmf.length; hits++) {
+    if (pmf[hits] !== 0) outcomes.push({ hits, probability: pmf[hits] })
+  }
+  return collapseThreshold === undefined
+    ? outcomes
+    : collapseSideOutcomes(outcomes, o => o.hits, collapseThreshold)
+}
+
 function planSide(
   dice: SideDiceCollection,
   side: SideBuckets,
@@ -180,28 +198,23 @@ function planSideWithRerolls(
   const sources = side.buckets.flatMap(b =>
     b.sources.map(src => sourceMap[src]).filter((s): s is FlatSource => !!s),
   )
-  let branches = initialPerSourceBranches(sources)
-  branches = applyRerollSpecs(
-    branches,
+  const outcomes = new Map<string, SideOutcome>()
+  applyRerollSpecs(
+    initialPerSourceBranches(sources),
     sourceMap,
     rerolls,
-    // Fast mode only runs when there's no `rerollIf` predicate (every
-    // branch fires unconditionally), so per-branch use billing isn't
-    // needed here — `markOneShotUses` handles the (unconditional)
-    // accounting for these specs.
-    (_base, hits, probability) => ({ hits, probability }),
+    (_base, hits) => {
+      const bucketHits = side.buckets.map(b =>
+        b.sources.reduce((sum, src) => sum + (hits[src] ?? 0), 0),
+      )
+      const key = bucketHits.join(',')
+      const existing = outcomes.get(key)
+      if (existing) return existing
+      const result = { probability: 0, bucketHits }
+      outcomes.set(key, result)
+      return result
+    },
   )
-
-  const outcomes = new Map<string, SideOutcome>()
-  for (const branch of branches) {
-    const bucketHits = side.buckets.map(b =>
-      b.sources.reduce((sum, src) => sum + (branch.hits[src] ?? 0), 0),
-    )
-    const key = bucketHits.join(',')
-    const existing = outcomes.get(key)
-    if (existing) existing.probability += branch.probability
-    else outcomes.set(key, { probability: branch.probability, bucketHits })
-  }
   return { outcomes: Array.from(outcomes.values()) }
 }
 

@@ -1352,6 +1352,7 @@ export class AbilityContext {
     combatState.pendingSteps.push({
       kind: 'timing',
       timing: name,
+      triggerSide: this.side,
       phase: this.phaseStack ?? [],
       data: context,
     })

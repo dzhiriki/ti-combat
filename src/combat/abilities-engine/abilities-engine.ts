@@ -27,6 +27,11 @@ import {
   AbilityBranchInterrupt,
   AbilityContext,
 } from './api/ability-api'
+import {
+  independentHitContext,
+  needsJointRoll,
+  readOnly,
+} from './independent-hits'
 import { hasStaticInvokes, resolveInvokes } from './resolve-invokes'
 import { createRuntimeAbilityList } from './runtime-ability-list'
 import type {
@@ -231,16 +236,49 @@ function pushIntoBucket(
   }
 }
 
-function filterBucketByKey(
-  bucket: Map<AbilityTiming, TimingInvokeEntry[]>,
-  abilityKey: string,
+/** Siblings often spend the same last use or lose the same unit. Filter
+ *  their shared index once. Unchanged entries stay in registration order,
+ *  including duplicates in parent timings and other phase buckets. A
+ *  subsequent insertion still takes ownership via ensureOwnInvokes. */
+const filteredInvokes = new WeakMap<SideInvokes, Map<string, SideInvokes>>()
+
+function removeEntries(
+  state: CombatState,
+  side: CombatSide,
+  key: string,
+  remove: (entry: TimingInvokeEntry) => boolean,
 ): void {
-  for (const [timing, entries] of bucket) {
-    const filtered = entries.filter(e => e.ability.key !== abilityKey)
-    if (filtered.length !== entries.length) {
-      if (filtered.length === 0) bucket.delete(timing)
-      else bucket.set(timing, filtered)
+  const source = state._invokes[side]
+  const owned = state._invokesOwned[side]
+  let cache = owned ? undefined : filteredInvokes.get(source)
+  const cached = cache?.get(key)
+  const result = cached ?? (owned ? source : new Map(source))
+  // The last destroy listener may disappear even on a cache hit. Only
+  // carry the two side indexes forward when replacing a shared collection.
+  if (owned) state._invokes._hasDestroyAbilities = undefined
+  else {
+    const { attacker, defender } = state._invokes
+    state._invokes = { attacker, defender, [side]: result }
+  }
+  if (cached) return
+
+  for (const [phase, bucket] of source) {
+    let target = bucket
+    for (const [timing, entries] of bucket) {
+      if (!entries.some(remove)) continue
+      if (!owned && target === bucket) {
+        target = new Map(bucket)
+        result.set(phase, target)
+      }
+      const kept = entries.filter(e => !remove(e))
+      if (kept.length) target.set(timing, kept)
+      else target.delete(timing)
     }
+  }
+
+  if (!owned) {
+    if (!cache) filteredInvokes.set(source, (cache = new Map()))
+    cache.set(key, result)
   }
 }
 
@@ -856,13 +894,8 @@ export class AbilitiesEngine {
     timing: T,
     context?: TimingContextMap[T],
     logger?: Logger,
+    step = this._combatState.currentStep,
   ): void {
-    // The dispatching timing step (and its phase stack) comes from the
-    // combat state. When omitted (e.g. PREPARE pass, test-driven call),
-    // `currentStep` is undefined — context-filtered invokes are skipped
-    // and there's no frame to park into.
-    const step = this._combatState.currentStep
-
     // Resume from the step's frame if one was parked. Consume it here —
     // if the pass parks again or branches, a new frame will be written.
     const resume = step?.frame
@@ -890,6 +923,7 @@ export class AbilitiesEngine {
     try {
       this._runAbilityLoop(
         timing,
+        step,
         tracker,
         resume?.currentSide ?? 'attacker',
         resume?.consecutiveSkips ?? 0,
@@ -914,6 +948,7 @@ export class AbilitiesEngine {
    */
   private _runAbilityLoop<T extends AbilityTiming>(
     timing: T,
+    step: CombatState['currentStep'],
     tracker: InvocationTracker,
     startSide: CombatSide,
     consecutiveSkips: number,
@@ -925,6 +960,7 @@ export class AbilitiesEngine {
     while (consecutiveSkips < 2) {
       const result = this.tryResolveOne(
         timing,
+        step,
         currentSide,
         context,
         tracker,
@@ -965,16 +1001,21 @@ export class AbilitiesEngine {
    */
   private tryResolveOne<T extends AbilityTiming>(
     timing: T,
+    dispatchStep: CombatState['currentStep'],
     side: CombatSide,
     context: TimingContextMap[T] | undefined,
     tracker: InvocationTracker,
     logger?: Logger,
   ): 'ran' | 'ran-stay' | 'skipped' | 'parked' {
+    const independentSide = this._combatState._independentSide
+    if (independentSide && side !== independentSide) return 'skipped'
     const state = this._combatState.data
-    const step = this._combatState.currentStep
-    const phase =
-      step?.phase && step.phase.length > 0 ? step.phase : this.defaultPhase()
+    // A scripted pass keeps its step until it parks. A top-level pass
+    // (PREPARE) can acquire one mid-pass, e.g. from WHEN_GALVANIZE.
+    const step = dispatchStep ?? this._combatState.currentStep
+    const phase = step?.phase.length ? step.phase : this.defaultPhase()
     const invokes = this.getInvokesForTiming(timing, side, phase)
+    const triggerSide = dispatchStep?.triggerSide
 
     const sideTracker = tracker[side]
 
@@ -982,6 +1023,8 @@ export class AbilitiesEngine {
       const { ability, invoke, params, source, ownerFaction } = entry
 
       if (sideTracker.has(entry.trackerKey)) continue
+      if (triggerSide && triggerSide !== side && invoke.independentHits)
+        continue
 
       if (
         source.type === 'deploy' &&
@@ -1029,9 +1072,14 @@ export class AbilitiesEngine {
       ctx.ownerFaction = ownerFaction
       ctx.ability = ability
 
+      const handlerCtx = independentSide
+        ? independentHitContext(ctx, invoke)
+        : ctx
+      if (independentSide) freshParams = readOnly(freshParams)
+
       let canCall: boolean
       if (inv.isCallable) {
-        canCall = inv.isCallable(freshParams, ctx, context)
+        canCall = inv.isCallable(freshParams, handlerCtx, context)
       } else {
         canCall = true
       }
@@ -1054,10 +1102,6 @@ export class AbilitiesEngine {
 
       if (canCall) {
         const childLogger = logger?.child(invoke.timing).child(ability.key)
-
-        const markTracker = (t: InvocationTracker) => {
-          t[side].add(entry.trackerKey)
-        }
 
         const isDeclarationInvoke = invoke.declaration === true
         const shouldDecrementUses = !invoke.system && !isDeclarationInvoke
@@ -1082,11 +1126,13 @@ export class AbilitiesEngine {
         const stayOnSide =
           invoke.external === true && ownerFaction === undefined
 
-        const frameTracker = step ? cloneTracker(tracker) : undefined
-        if (step && frameTracker) {
-          markTracker(frameTracker)
+        // The loop either continues and clears this frame, or hands its
+        // tracker to the parked step. Only a fork needs a separate tracker,
+        // and clonePendingSteps already makes one for each sibling.
+        sideTracker.add(entry.trackerKey)
+        if (step) {
           step.frame = {
-            tracker: frameTracker,
+            tracker,
             currentSide: stayOnSide ? side : getOpponentSide(side),
             consecutiveSkips: 0,
             // Reference the live per-pass object so accumulated writes
@@ -1095,23 +1141,18 @@ export class AbilitiesEngine {
             runState: this._currentRunState,
           }
         }
-        // Also mark the outer loop's tracker so the current pass
-        // alternation (if we continue without branching/parking) treats
-        // this ability as invoked.
-        markTracker(tracker)
 
         try {
-          inv.call(ctx, freshParams, context)
+          inv.call(handlerCtx, freshParams, context)
 
           if (shouldDecrementUses) decrementUses(state, side, ability.key, this)
           ctx.resetAfterCall()
         } catch (e) {
+          ctx.resetAfterCall()
           if (!(e instanceof AbilityBranchInterrupt)) {
             if (step) step.frame = undefined
             throw e
           }
-
-          ctx.resetAfterCall()
 
           for (const branch of e.branches) {
             const saved = this._saveBranchState()
@@ -1223,9 +1264,12 @@ export class AbilitiesEngine {
   }
 
   private removeInvokeEntries(side: CombatSide, abilityKey: string): void {
-    this._combatState.ensureOwnInvokes(side)
-    const s = this._combatState._invokes[side]
-    for (const bucket of s.values()) filterBucketByKey(bucket, abilityKey)
+    removeEntries(
+      this._combatState,
+      side,
+      `key:${abilityKey}`,
+      e => e.ability.key === abilityKey,
+    )
   }
 
   addAbilityInvokes(
@@ -1318,6 +1362,7 @@ export class AbilitiesEngine {
     // Add new candidates for the new variant's abilities.
     const stats = resolveUnitStats(sideState.unitStats, variantKey as UnitType)
     if (stats?.ABILITIES) {
+      unitsWithCandidatesCache.delete(this._combatState._allInvokes[side])
       const { baseType } = parseUnitLocator(variantKey as UnitType)
       for (const ability of stats.ABILITIES) {
         if (ability.context && ability.context !== state.combatMode) continue
@@ -1341,110 +1386,26 @@ export class AbilitiesEngine {
     }
   }
 
-  /** Remove unit-source candidates for the given unit IDs and refresh emitted
-   *  invokes for affected ability keys. Used by the DESTROY cascade cleanup
-   *  so dead units' entries don't accumulate in `_allInvokes` / `_invokes`.
-   *
-   *  Fast path: rather than rebuilding entries for each affected ability key
-   *  (which re-walks `_allInvokes` and re-sorts buckets), we drop the dead
-   *  units' entries directly from `_invokes`. Surviving units' entries
-   *  retain their pre-computed params, their bucket positions, and their
-   *  unit-source sort order — removing items doesn't reorder the rest. The
-   *  rebuild was a no-op for surviving entries (ability config didn't
-   *  change just because a unit died); skipping it removes the per-DESTROY
-   *  `addAbilityInvokes` / `applyUnitSourceSort` cost that dominates the
-   *  [0.0.1] profile when 5+ dreads die across a round. */
+  /** Drop destroyed unit sources without rebuilding remaining invokes. The
+   *  common case (e.g. fighters) has no candidates on either side. */
   removeUnitInvokes(side: CombatSide, unitIds: UnitId[]): void {
     if (unitIds.length === 0) return
+    const present = this._getUnitsWithCandidates(side)
+    let dead = ''
+    for (const id of unitIds) if (present.has(id)) dead += id
+    if (!dead) return
 
-    // Fast skip: when none of the dead units have unit-source candidates
-    // (e.g. fighter destroys with no per-unit abilities), the filter walk
-    // below would produce no removals — short-circuit before touching the
-    // CoW machinery. The unit-presence set is cached per `_allInvokes`
-    // array reference so siblings sharing the same CoW snapshot reuse it.
-    const presentUnits = this._getUnitsWithCandidates(side)
-    let anyMatch = false
-    for (let i = 0; i < unitIds.length; i++) {
-      if (presentUnits.has(unitIds[i])) {
-        anyMatch = true
-        break
-      }
+    const cs = this._combatState
+    const removed = (entry: AbilityCandidate) =>
+      entry.source.type === 'unit' && dead.includes(entry.source.unitId)
+    // Replace only the affected side. Keep both arrays under copy-on-write
+    // because the opposite side can still be shared with a sibling.
+    cs._allInvokes = {
+      ...cs._allInvokes,
+      [side]: cs._allInvokes[side].filter(c => !removed(c)),
     }
-    if (!anyMatch) return
-
-    this._combatState.ensureOwnAllInvokes()
-    const allInvokes = this._combatState._allInvokes[side]
-    const idSet = new Set<UnitId>(unitIds)
-    const removed: AbilityCandidate[] = []
-
-    const filtered = allInvokes.filter(c => {
-      if (c.source.type === 'unit' && idSet.has(c.source.unitId)) {
-        removed.push(c)
-        return false
-      }
-      return true
-    })
-    if (removed.length === 0) return
-    this._combatState._allInvokes[side] = filtered
-
-    // Limit the bucket sweep to the (phase, timing) tuples that actually
-    // have entries to remove. Without this, the destroy cleanup walks all
-    // 7 phases × every timing per call, which dominates the [0.0.1] profile
-    // when 5+ dreads die at once. Multiple dead candidates typically share
-    // the same `Ability` reference (e.g. all 5 dreads have SUSTAIN_DAMAGE),
-    // so we dedup at the ability level — one pass per unique ability,
-    // regardless of how many of its source units died.
-    this._combatState.ensureOwnInvokes(side)
-    const sideInvokes = this._combatState._invokes[side]
-
-    const seenAbilities = new Set<Ability>()
-    for (let ri = 0; ri < removed.length; ri++) {
-      const ability = removed[ri].ability
-      if (seenAbilities.has(ability)) continue
-      seenAbilities.add(ability)
-      // Unit-sourced candidates never use the factory form — only config
-      // abilities may resolve invokes dynamically.
-      if (!hasStaticInvokes(ability)) continue
-      const invokes = ability.invoke
-      for (let ii = 0; ii < invokes.length; ii++) {
-        const invoke = invokes[ii]
-        const timing = invoke.timing
-        const parent = MERGED_PARENT_BY_TIMING[timing]
-        const ctx = invoke.context
-        const phases: readonly MetaPhase[] = !ctx
-          ? ALL_META_PHASES
-          : typeof ctx === 'string'
-            ? [ctx]
-            : ctx
-        for (let pi = 0; pi < phases.length; pi++) {
-          const phase = phases[pi]
-          const bucket = sideInvokes.get(phase)
-          if (!bucket) continue
-          const entries = bucket.get(timing)
-          if (entries !== undefined) {
-            const survivors = entries.filter(
-              e => !(e.source.type === 'unit' && idSet.has(e.source.unitId)),
-            )
-            if (survivors.length !== entries.length) {
-              if (survivors.length === 0) bucket.delete(timing)
-              else bucket.set(timing, survivors)
-            }
-          }
-          if (parent !== undefined) {
-            const parentEntries = bucket.get(parent)
-            if (parentEntries !== undefined) {
-              const survivors = parentEntries.filter(
-                e => !(e.source.type === 'unit' && idSet.has(e.source.unitId)),
-              )
-              if (survivors.length !== parentEntries.length) {
-                if (survivors.length === 0) bucket.delete(parent)
-                else bucket.set(parent, survivors)
-              }
-            }
-          }
-        }
-      }
-    }
+    cs._allInvokesOwned = false
+    removeEntries(cs, side, `units:${dead}`, removed)
   }
 
   /** True when the ability's invoke list is a factory, so a param change
@@ -1515,6 +1476,9 @@ export class AbilitiesEngine {
         }
         if (positions.length < 2) continue
 
+        // Billing a finite use can re-register a unit ability. Its sort
+        // callback has a full context outside the checked trigger graph.
+        if (this._combatState._independentSide) throw needsJointRoll
         const firstEntry = entries[positions[0]]
         const mergedParams = liveOverlay
           ? { ...firstEntry.params, ...liveOverlay }

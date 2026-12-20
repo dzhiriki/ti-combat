@@ -12,6 +12,7 @@ import type {
   FactionDefinition,
   GameData,
   GameSystem,
+  SlotConfig,
   SlotEntry,
   UnitBaseType,
   UnitDefinition,
@@ -75,48 +76,39 @@ function uniqueAbilities(
 /** Builds the runtime entry point after lazy fields and their dependencies
  *  have reconciled through the minimal lazy context. */
 export function createGameData(options: CreateGameDataOptions): GameData {
-  const slots = options.slots.flatMap(entry =>
-    'items' in entry ? entry.items : [entry],
-  )
-  const declared = new Set<string>()
-  for (const config of slots) {
+  // A layout can register hundreds of abilities, but each belongs to
+  // only one slot. Resolve category defaults and index that slot once.
+  const slots = new Map<string, SlotConfig[]>()
+  for (const config of options.slots.flatMap(entry =>
+    'items' in entry
+      ? entry.items.map(item => ({
+          ...item,
+          neutral: item.neutral ?? entry.neutral,
+        }))
+      : [entry],
+  )) {
     for (const slot of typeof config.slot === 'string'
       ? [config.slot]
       : config.slot) {
-      const key = `${slot}:${config.strategy ?? ''}`
-      if (declared.has(key)) {
+      const configs = slots.get(slot) ?? []
+      if (configs.some(c => c.strategy === config.strategy)) {
         throw new Error(`Duplicate slot "${slot}" in slot config`)
       }
-      declared.add(key)
+      configs.push(config)
+      slots.set(slot, configs)
     }
   }
   const isAvailable = (
     ability: CollectedAbility,
     factionKey: string,
   ): boolean =>
-    options.slots.some(entry =>
-      'items' in entry
-        ? entry.items.some(item =>
-            matchesAbilitySlot(ability, item, factionKey, entry.neutral),
-          )
-        : matchesAbilitySlot(ability, entry, factionKey),
-    )
-  const hasSlot = (slot: string): boolean =>
-    slots.some(config =>
-      typeof config.slot === 'string'
-        ? config.slot === slot
-        : config.slot.includes(slot),
-    )
+    slots
+      .get(ability.slot)
+      ?.some(config => matchesAbilitySlot(ability, config, factionKey)) ?? false
 
   const assertSlot = (ability: Ability, slot: string, owned: boolean): void => {
     if (
-      !slots.some(
-        entry =>
-          (typeof entry.slot === 'string'
-            ? entry.slot === slot
-            : entry.slot.includes(slot)) &&
-          (entry.strategy !== undefined) === owned,
-      )
+      !slots.get(slot)?.some(entry => (entry.strategy !== undefined) === owned)
     ) {
       throw new Error(
         `Slot "${slot}" of "${ability.key}" is not declared by ${options.id}`,
@@ -150,7 +142,7 @@ export function createGameData(options: CreateGameDataOptions): GameData {
   const factionAbilities: CollectedAbility[] = []
   for (const [key, faction] of Object.entries(factions)) {
     for (const group of Object.keys(faction.abilities ?? {})) {
-      if (hasSlot(factionSlot(group))) continue
+      if (slots.has(factionSlot(group))) continue
       throw new Error(
         `Faction ability group "${group}" on "${key}" is not supported by ${options.id}`,
       )

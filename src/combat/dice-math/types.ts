@@ -309,8 +309,8 @@ export interface RerollTargetSpec {
   limit?: number
   /** Optional gate consulted with the side's pre-reroll aggregate. */
   rerollIf?: (side: RerollSide) => boolean
-  /** Use-billing override — see `RerollDecl.consumeUseIf`. When set, the
-   *  per-branch reroll factory must NOT bill; `markOneShotUses` evaluates
+  /** Use-billing override — see `RerollDecl.consumeUseIf`. When set,
+   *  `billingFor` defers the decision. `markOneShotUses` evaluates
    *  the predicate instead (e.g. Munitions Reserves pays at
    *  START_OF_COMBAT_ROUND, so its reroll never bills). */
   consumeUseIf?: (side: RerollSide) => boolean

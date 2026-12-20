@@ -68,6 +68,33 @@ interface DiceMathResult {
   isEmpty: boolean
 }
 
+/** Apply the deterministic changes to one side's dice before choosing a
+ *  probability kernel. Instance-level hit values were applied at collection
+ *  time. The remaining hit values must follow dice-shape changes. */
+export function prepareSideDice(
+  dice: SideDiceCollection,
+  modifiers: readonly ModifierDecl[],
+  side: CombatSide,
+  unitStats: SideStateData['unitStats'],
+  hitSource: HitSource,
+  selfTarget: boolean,
+): void {
+  if (modifiers.length === 0) return
+  applyDiceShapeModifiers(
+    dice,
+    modifiers,
+    side,
+    unitStats,
+    hitSource,
+    selfTarget,
+  )
+  const hitValues = modifiers.filter(
+    (m): m is HitValueModifierDecl =>
+      m.type === 'HIT_VALUE' && !m.unitId && m.side === side,
+  )
+  if (hitValues.length) applyStoredHitValueModifiers(dice, hitValues)
+}
+
 /**
  * Math kernel entry. Implements docs/dice-math.md:
  *   Step 1  — collect dice with bonuses applied. Receive the per-side
@@ -97,42 +124,15 @@ export function runDiceMath(input: DiceMathInput): DiceMathResult {
 
   const selfTarget = input.selfTarget ?? false
 
-  // Step 1.1: dice-shape mutators in push order. Each side reads its own
-  // entries; cross-side decls (rare) are filtered by `side === d.side`.
-  // `isSelfTarget` is true when the firing side is shooting itself (Proxima
-  // self-bomb). ADD_DICE_COUNT is suppressed in that case — the bonus is
-  // opponent-facing intent, so granting it on a self-targeted roll would
-  // self-inflict. Mirrors the reroll spec flip in apply-rerolls.
-  applyDiceShapeModifiers(
-    dice.attacker,
-    input.modifiers,
-    'attacker',
-    input.sideData.attacker.unitStats,
-    input.hitSource,
-    selfTarget && input.firing.includes('attacker'),
-  )
-  applyDiceShapeModifiers(
-    dice.defender,
-    input.modifiers,
-    'defender',
-    input.sideData.defender.unitStats,
-    input.hitSource,
-    selfTarget && input.firing.includes('defender'),
-  )
-
-  // Step 1.2: stored hit-value modifiers per side.
-  const hvAttacker: HitValueModifierDecl[] = []
-  const hvDefender: HitValueModifierDecl[] = []
-  for (const m of input.modifiers) {
-    if (m.type !== 'HIT_VALUE' || m.unitId) continue
-    if (m.side === 'attacker') hvAttacker.push(m)
-    else hvDefender.push(m)
-  }
-  if (hvAttacker.length > 0) {
-    applyStoredHitValueModifiers(dice.attacker, hvAttacker)
-  }
-  if (hvDefender.length > 0) {
-    applyStoredHitValueModifiers(dice.defender, hvDefender)
+  for (const side of ['attacker', 'defender'] as const) {
+    prepareSideDice(
+      dice[side],
+      input.modifiers,
+      side,
+      input.sideData[side].unitStats,
+      input.hitSource,
+      selfTarget && input.firing.includes(side),
+    )
   }
 
   if (input.isUnitAbility) {
@@ -261,8 +261,7 @@ function markOneShotUses(
   for (const branch of branches) {
     for (const d of rerollDecls) {
       // Key by `(ownerSide, abilityKey)` so two sides owning the same
-      // ability bill independently. See per-unit-type factory for the
-      // matching convention.
+      // ability bill independently. See billingFor in apply-rerolls.ts.
       const key = `${d.ownerSide}|${d.abilityKey}`
       if (branch.usesDelta.has(key)) continue
       const baseUses = abilityUses.get(key)
@@ -278,12 +277,9 @@ function markOneShotUses(
         branch.usesDelta.set(key, 1)
         continue
       }
-      // No `consumeUseIf` override: per-branch billing for conditional
-      // (`rerollIf`) and unit-scoped (`unitType`) rerolls is handled inside
-      // `applyRerollSpecs` (the factory marks `usesDelta[spec.key]` on the
-      // rerolled output, leaving unfired branches' use intact).
-      // Unconditional rerolls in fast-mode lack that per-branch tracking,
-      // so bill them here.
+      // applyRerollSpecs bills conditional and unit-scoped rerolls only
+      // on branches where they fired. Fast mode leaves unconditional
+      // rerolls for this pass.
       if (d.rerollIf === undefined && !d.unitType?.length) {
         branch.usesDelta.set(key, 1)
       }

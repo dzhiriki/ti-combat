@@ -4,22 +4,18 @@ import type { SideStateData } from '../../combat-state/types'
 import type { CombatWinner } from '../../types'
 
 /**
- * Outcome with probability relative to reaching the node.
+ * Terminal data for one distinct set of survivors.
  * Stores compact state references instead of extracted survivors —
- * extraction is deferred to outcomeRecordToArray (once per unique outcome).
+ * extraction is deferred to extractOutcomes (once per unique outcome).
  *
- * `winnerSide` is required: every leaf reaches this struct via
- * `makeLeafOutcome`, which guarantees it is set (combat completion paths
- * always set it; the maxRounds escape hatch computes it from current units).
+ * `makeLeafOutcome` uses the actual winner when known and counts
+ * unresolved combats at the round limit as draws.
  */
-export interface RelativeOutcome {
+export interface TerminalOutcome {
   attackerData: SideStateData
   defenderData: SideStateData
-  probability: number
   winnerSide: CombatSide | 'draw'
   /** Multi-planet invasions: each planet's winner by surface id;
    *  `winnerSide` is then the combined result. */
   planetWinners: Record<string, CombatWinner> | undefined
 }
-
-export type OutcomeRecord = Map<string, RelativeOutcome>

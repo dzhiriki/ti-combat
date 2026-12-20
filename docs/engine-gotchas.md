@@ -101,14 +101,12 @@ a check there too.
   (see Bone Picked Clean, Munitions Reserves).
 
 - **REROLL decls are billed in TWO places — `consumeUseIf` must be honored
-  by both.** The per-unit-type reroll factory (`runPerUnitTypeMode` →
-  `applyRerollSpecs`) sets `usesDelta` on every fired branch, and
-  `markOneShotUses` then skips any key already present. A `RerollDecl`
-  with `consumeUseIf` (Munitions Reserves, which pays at
-  START_OF_COMBAT_ROUND via the normal dispatch decrement) must therefore
-  carry `consumeUseIf` onto `RerollTargetSpec` so the factory defers
-  billing; otherwise the reroll bills a second use per round (symptom:
-  `uses: 1` and `uses: 2` both fire for one round, `uses` goes negative).
+  by both.** In per-unit-type mode `billingFor` in `apply-rerolls.ts` sets
+  `usesDelta` on each fired branch. Then `markOneShotUses` skips any key
+  already present. Copy `consumeUseIf` from `RerollDecl` to
+  `RerollTargetSpec` so `billingFor` defers to that predicate.
+  Otherwise Munitions Reserves pays both at START_OF_COMBAT_ROUND and
+  during the reroll, exhausting two uses in a single round.
 
 - **One external invoke poisons the rest on non-owner sides.** An ability
   with ANY `external: true` invoke dispatches ONLY its external invokes on a
@@ -127,11 +125,8 @@ a check there too.
   `tests/engine/function-invoke.test.ts`). The no-unit external fallback in
   `collectAbilityCandidates` and the OTHER-slot construction in
   `create-game-data.ts` read `ability.invoke` without a side context and treat
-  a factory as "no external invokes", and `removeUnitInvokes`'s
-  per-unit-death sweep skips candidates that fail `hasStaticInvokes` rather
-  than resolving them, since resolving would need per-unit params/ctx it
-  doesn't have on that path — so unit-sourced candidates must keep the array
-  form (`tests/ability-invariants.test.ts` enforces it). Code that reads
+  a factory as "no external invokes". Unit-sourced candidates must keep the
+  array form (`tests/ability-invariants.test.ts` enforces it). Code that reads
   `ability.invoke` directly as an array (clone-for-rekey copies,
   PREPARE-invoke extraction for Singularity/Ssruu-style copiers) must guard
   with `hasStaticInvokes(ability)` first — see the guards in
@@ -172,6 +167,11 @@ a check there too.
   Miniaturization, Eidolon Maximum), so copied or transformed stats are in
   place before Capacity and Fleet Pool enforce. Don't give an ability
   `declareChanges` if its PREPARE must keep its registration position.
+
+- **PREPARE can acquire a timing step mid-pass.** A scripted ability
+  pass can reuse its dispatching step until it parks. A top-level call
+  starts without one. Read `currentStep` again when selecting each next
+  ability because an earlier call may have queued `WHEN_GALVANIZE`.
 
 - **Copiers replay another ability's invokes as that ability.** Technological
   Singularity and TF Singularity run a gained ability's PREPARE inside
@@ -519,6 +519,28 @@ a check there too.
   never attach ad-hoc properties to side objects, and avoid conditional
   spreads (`...(x && { x })`) in per-branch literals.
 
+- **Filtered invoke indexes can still be shared.** Branches spending the
+  same last use or losing the same unit reuse the filtered side's index.
+  Unchanged timing arrays can also belong to the parent. Call
+  `ensureOwnInvokes(side)` before inserting or sorting. Replacing an array
+  in `_allInvokes` leaves the opposite side shared.
+
+- **Vite infers independent hit assignment.** `CombatRoundCache` can resolve
+  a normal combat round once per side and incoming hit count. The build
+  plugin checks the guard, effect and local helpers in static invokes.
+  Keep `vite-plugins/analyze-invoke.ts` within the operations supported by
+  `independent-hits.ts`. Use the same plugin in the app, simulation worker,
+  Vitest and snapshots. Benchmarks load each revision's own config. Normal
+  use billing follows the side's live params and invoke index. Keep
+  cross-side effects, extra branches and changes to unit registration on
+  the full script. When destruction or round-end reactions need both
+  sides, rejoin the hit pools after `BEFORE_ASSIGN_HITS`. A canceled roll
+  resumes at the dice group with its own cache entry so opening effects
+  run only once. When adding a post-roll step, update the checks in
+  `combat-round-cache.ts` and compare against joint rolls in
+  `tests/engine/combat-round-cache.test.ts`. Preserve the attacker's roll
+  as the outer loop so probability addition and survivor order stay stable.
+
 - **Surface membership is derived from the two packed unit pools and
   `unitSurface`.** Keep location metadata for destroyed IDs because reactions
   can inspect their former surface. Commitment scans the living pools; final
@@ -544,6 +566,18 @@ a check there too.
   must stay at or above 0x80, and surface ids and variant keys must not
   contain `!`, `,`, `=`, `@`, `#`, `&`, `;`, `|` or `+`.
 
+- **A trigger can connect the two sides even when its handler only touches
+  its own units.** The build collects literal `ctx.trigger` timings and
+  requires a positive ownership check on the sustaining unit before
+  marking a sustain reaction independent.
+  Each queued event records the side that emitted it. The dispatcher skips
+  opposing `independentHits` listeners before their guards run, even on
+  the joint script. The round cache checks local handlers recursively.
+  An unmarked listener on either side requires joint execution.
+  The decision belongs to one phase and pair of invoke indexes. Keep those
+  indexes shared after a roll so adding or removing a listener takes a
+  private copy. See `tests/engine/independent-hits.test.ts`.
+
 - **Unlimited-use repair is the only thing that makes the state graph
   cyclic.** Without it, combat state decreases monotonically (units are
   damaged or destroyed, never restored), so the graph is a DAG and
@@ -560,8 +594,14 @@ a check there too.
   and when that ancestor finalizes the entry goes stale. Do not simply
   discard it — `resolveEntry` substitutes the dependency's own distribution
   via `value(v) = outcomes(v) + Σ deferred(v)[k] · value(k)`, which is exact
-  and, when nothing is left owing, makes the entry unconditional (so it is
-  repaired at most once).
+  and makes the entry unconditional when nothing is left owing.
+  Several dependency paths can lead to the same partially repaired entry.
+  Reuse that repair only while its remaining ancestors are in progress.
+  Once an ancestor finishes, resolve from the original entry to preserve
+  summation order. Only results with no deferred mass can go into the
+  completed side-pair cache. Share the canonical order of a repaired
+  fleet at the next round's hash. End-of-combat abilities still see
+  damage on the original units.
 
 - **"Substitutable" is broader than "unconditional" — this distinction is the
   whole ballgame.** A dependency that owes mass _only to ancestors still in
@@ -573,6 +613,11 @@ a check there too.
   would reach, without the linear algebra.
 
 ## Dice-math kernel
+
+- **Treat reroll hit maps as immutable.** A whole-pool reroll shares the
+  same maps across branches with different weights or billed uses. Each
+  strategy sees the full marginal from the preceding pass. Stream the
+  last pass into the accumulator in enumeration order.
 
 - **All conditional ±1 flips resolve in ONE joint pass after the attacker ×
   defender cross-product.** Positive flips act on natural misses, negative

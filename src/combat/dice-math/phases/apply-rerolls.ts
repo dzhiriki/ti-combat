@@ -32,17 +32,6 @@ function marginalize<B extends { hits: PerSourceHits; probability: number }>(
     .map(([hits, probability]) => ({ hits, probability }))
 }
 
-/** Evaluate a REROLL spec's `rerollIf` gate against a side total +
- *  pre-reroll marginal. No predicate ⇒ always fires. */
-function fires(
-  rerollIf: ((side: RerollSide) => boolean) | undefined,
-  total: number,
-  distribution: HitsDist,
-): boolean {
-  if (!rerollIf) return true
-  return rerollIf({ total, distribution })
-}
-
 /** Does a source match a REROLL spec's `units` filter? The filter may name
  *  variant keys (`MECH:Galvanized`) or base types (`MECH`) — same matching as
  *  ROLL_TRIGGER's source filter. */
@@ -271,79 +260,127 @@ export function flipRerollSpecsForSelfTarget(
   })
 }
 
-/** Apply a sequence of REROLL specs to per-source branches. Each branch
- *  carries arbitrary `Meta` (preserved across rerolls) plus `hits` and
- *  `probability`. The factory recombines a rerolled outcome with the
- *  source branch's metadata, receiving the fired `spec` and the uses
- *  `consumed` so it can bill on the resulting branch (e.g. set
- *  `usesDelta[spec.key] = consumed`; `consumed` is 1 except for per-unit
- *  rerolls, where it is the number of units rerolled — possibly 0 in
- *  outcomes where no unit qualified). Unfired branches are passed through
- *  untouched — their factory is never invoked, so they don't bill. */
-export function applyRerollSpecs<
-  Meta,
-  B extends { hits: PerSourceHits; probability: number } & Meta,
->(
+type Uses = Map<string, number>
+
+interface RerollBranch {
+  hits: PerSourceHits
+  probability: number
+  // Fast mode bills unconditional rerolls later, in markOneShotUses.
+  usesDelta?: Uses
+}
+
+/** All branches with the same incoming bill can share a single new one
+ *  for this spec. A per-unit reroll can spend several uses at once. */
+function billingFor(spec: RerollTargetSpec) {
+  const single = new WeakMap<Uses, Uses>()
+  return <B extends RerollBranch>(base: B, consumed: number): B => {
+    if (!base.usesDelta || !consumed || spec.consumeUseIf !== undefined)
+      return base
+    let usesDelta = consumed === 1 ? single.get(base.usesDelta) : undefined
+    if (!usesDelta) {
+      usesDelta = new Map(base.usesDelta)
+      usesDelta.set(`${spec.ownerSide}|${spec.key}`, consumed)
+      if (consumed === 1) single.set(base.usesDelta, usesDelta)
+    }
+    return { ...base, usesDelta }
+  }
+}
+
+type Destination = { probability: number }
+
+/** Each predicate sees the full marginal from the previous pass. Only
+ *  intermediate passes need arrays: stream the last pass directly to the
+ *  caller's accumulator, in the same order. The destination is determined
+ *  by the post-reroll hits and billed uses. */
+export function applyRerollSpecs<B extends RerollBranch>(
   branches: B[],
   sourceMap: Record<Source, FlatSource>,
   specs: readonly RerollTargetSpec[],
-  factory: (
-    base: B,
-    hits: PerSourceHits,
-    probability: number,
-    spec: RerollTargetSpec,
-    consumed: number,
-  ) => B,
-): B[] {
-  let out = branches
-  for (const spec of specs) {
-    const distribution = marginalize(out)
+  destination: (base: B, hits: PerSourceHits) => Destination,
+): void {
+  const emit = (base: B, hits: PerSourceHits, probability: number) => {
+    destination(base, hits).probability += probability
+  }
+  if (!specs.length) {
+    for (const b of branches) emit(b, b.hits, b.probability)
+    return
+  }
+  for (let i = 0; i < specs.length; i++) {
+    const spec = specs[i]
+    const bill = billingFor(spec)
+    const { rerollIf } = spec
+    const distribution = rerollIf ? marginalize(branches) : []
     const next: B[] = []
-    for (const branch of out) {
-      const total = totalHits(branch.hits)
-      if (!fires(spec.rerollIf, total, distribution)) {
-        next.push(branch)
+    const last = i === specs.length - 1
+    const append: typeof emit = last
+      ? emit
+      : (base, hits, probability) => next.push({ ...base, hits, probability })
+
+    // Rerolling every die ignores the original hit counts. Reuse that
+    // distribution, including its immutable hit records. A following spec
+    // can see the same record many times with different weights.
+    const all = spec.target === 'ALL' && !spec.units
+    let fullRoll: ReturnType<typeof rerollHits> | undefined
+    const previous = specs[i - 1]
+    const repeated =
+      !all && previous?.target === 'ALL' && !previous.units
+        ? new WeakMap<PerSourceHits, ReturnType<typeof rerollHits>>()
+        : undefined
+    // A whole-pool reroll can yield the same array thousands of times.
+    // Look up all its destinations once per distinct bill, while still
+    // multiplying and summing each probability in its original order.
+    const targets =
+      last && (all || repeated)
+        ? new WeakMap<
+            ReturnType<typeof rerollHits>,
+            { uses?: Uses; rows: Destination[] }
+          >()
+        : undefined
+
+    for (const branch of branches) {
+      const { hits, probability } = branch
+      if (rerollIf && !rerollIf({ total: totalHits(hits), distribution })) {
+        append(branch, hits, probability)
         continue
       }
-      // Per-unit rerolls: expand into per-unit splits with budgeted,
-      // per-unit spending and variable billing.
       if (spec.perUnit && spec.units) {
-        const outcomes = perUnitRerollOutcomes(branch.hits, sourceMap, spec)
+        const outcomes = perUnitRerollOutcomes(hits, sourceMap, spec)
         if (outcomes === null) {
-          next.push(branch)
+          append(branch, hits, probability)
           continue
         }
         for (const o of outcomes) {
-          next.push(
-            factory(
-              branch,
-              o.hits,
-              branch.probability * o.factor,
-              spec,
-              o.consumed,
-            ),
-          )
+          append(bill(branch, o.consumed), o.hits, probability * o.factor)
         }
         continue
       }
-      // A scoped reroll with nothing to reroll on its sources is not fired —
-      // the branch passes through and keeps its use.
-      if (spec.units && rerollableDice(branch.hits, sourceMap, spec) === 0) {
-        next.push(branch)
+      // A scoped reroll with nothing to reroll keeps its use.
+      if (spec.units && rerollableDice(hits, sourceMap, spec) === 0) {
+        append(branch, hits, probability)
         continue
       }
-      for (const r of rerollHits(
-        branch.hits,
-        sourceMap,
-        spec.target,
-        spec.units,
-      )) {
-        next.push(
-          factory(branch, r.hits, branch.probability * r.factor, spec, 1),
-        )
+      let outcomes = fullRoll ?? repeated?.get(hits)
+      if (!outcomes) {
+        outcomes = rerollHits(hits, sourceMap, spec.target, spec.units)
+        if (all) fullRoll = outcomes
+        else repeated?.set(hits, outcomes)
       }
+      const billed = bill(branch, 1)
+      if (!targets) {
+        for (const r of outcomes) append(billed, r.hits, probability * r.factor)
+        continue
+      }
+      let cached = targets.get(outcomes)
+      if (!cached || cached.uses !== billed.usesDelta) {
+        cached = {
+          uses: billed.usesDelta,
+          rows: outcomes.map(o => destination(billed, o.hits)),
+        }
+        targets.set(outcomes, cached)
+      }
+      for (let j = 0; j < outcomes.length; j++)
+        cached.rows[j].probability += probability * outcomes[j].factor
     }
-    out = next
+    branches = next
   }
-  return out
 }

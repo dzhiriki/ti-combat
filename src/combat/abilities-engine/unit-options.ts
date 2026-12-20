@@ -117,11 +117,13 @@ export function resolveUnitOptions(
     ? filterAbilityHolders(s, sourceTypes, spec.abilityKey)
     : sourceTypes
   const sorted = sortBaseTypes(types, spec.sort ?? 'normal-asc')
-  const subtypes = spec.filter?.includeOnlyBaseTypes
-    ? []
-    : filterDeclaredSubtypes(s.optionMetadata?.subtypes ?? [], spec.filter)
+  const declared = s.optionMetadata?.subtypes
+  const subtypes =
+    !declared?.length || spec.filter?.includeOnlyBaseTypes
+      ? []
+      : filterDeclaredSubtypes(declared, spec.filter)
   const expanded = applyVariantPostFilter(
-    expandWithSubtypes(sorted, subtypes, spec.sort),
+    subtypes.length ? expandWithSubtypes(sorted, subtypes, spec.sort) : sorted,
     spec.filter,
   ) as UnitType[]
   // The setup model carries the stats active abilities change.

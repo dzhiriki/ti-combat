@@ -1,15 +1,106 @@
-import { CombatState } from '../combat-state/combat-state'
+import {
+  combineSides,
+  CombatRoundCache,
+  type ResolvedSide,
+} from '../combat-state/combat-round-cache'
+import type { CombatState } from '../combat-state/combat-state'
 import { getInitialMetaPhase, isCombatMeta } from '../combat-state/phase-utils'
 import type { MetaPhase } from '../combat-state/types'
 import type { CombatOutcome, CombatWinner } from '../types'
 import { extractSurvivors } from './utils/extract-survivors'
-import type { OutcomeRecord } from './utils/types'
+import type { TerminalOutcome } from './utils/types'
 
 interface ExpansionResult {
-  outcomes: OutcomeRecord
+  // Parallel arrays in first-seen order. Each subtree stores only the
+  // outcomes it reaches. Unit and surface data live in the terminal table.
+  ids: number[]
+  probabilities: number[]
+  contiguous: boolean
   // Probability mass that should be absorbed by an ancestor as a self-loop
-  // when that ancestor finalizes. Keys are the ancestors' cache keys.
-  deferred: Map<string, number>
+  // when that ancestor finalizes.
+  deferred: Map<CachedRound, number>
+}
+
+/** The DFS stack and cycle edges refer to the same entry. Only the
+ *  initial state lookup needs the (potentially large) string hash. */
+interface CachedRound {
+  inProgress: boolean
+  result?: ExpansionResult
+  repair?: ExpansionResult | null
+}
+
+type Expansion = ExpansionResult | { cycleTo: CachedRound }
+
+/** Every deferred ancestor must still be on the stack to absorb its mass. */
+function allDepsInProgress(result: ExpansionResult): boolean {
+  for (const dep of result.deferred.keys()) {
+    if (!dep.inProgress) return false
+  }
+  return true
+}
+
+/** The sparse id-to-position index is needed only while merging. Do not
+ *  retain it in each cached result, especially across many planets. */
+class OutcomeAccumulator {
+  readonly result: ExpansionResult = {
+    ids: [],
+    probabilities: [],
+    contiguous: true,
+    deferred: new Map(),
+  }
+  private positions?: number[]
+
+  addOutcomes(child: ExpansionResult, weight: number): void {
+    if (child.ids.length === 0) return
+    const { ids, probabilities } = this.result
+    // In a typical fleet battle smaller fleets reach a contiguous subset
+    // of the same survivors. Add that slice without looking up each id.
+    if (this.result.contiguous && child.contiguous) {
+      const offset = ids.length ? child.ids[0] - ids[0] : 0
+      if (offset >= 0 && offset <= ids.length) {
+        const overlap = Math.min(ids.length - offset, child.ids.length)
+        for (let i = 0; i < overlap; i++)
+          probabilities[offset + i] += child.probabilities[i] * weight
+        for (let i = overlap; i < child.ids.length; i++) {
+          ids.push(child.ids[i])
+          probabilities.push(child.probabilities[i] * weight)
+        }
+        return
+      }
+    }
+    // Gaps and out-of-order arrivals need the general index from here on.
+    if (!this.positions) {
+      this.result.contiguous = false
+      this.positions = []
+      for (let i = 0; i < ids.length; i++) this.positions[ids[i]] = i
+    }
+    for (let i = 0; i < child.ids.length; i++) {
+      const id = child.ids[i]
+      const probability = child.probabilities[i] * weight
+      const position = this.positions[id]
+      if (position === undefined) {
+        this.positions[id] = ids.length
+        ids.push(id)
+        probabilities.push(probability)
+      } else {
+        probabilities[position] += probability
+      }
+    }
+  }
+
+  merge(child: Expansion, weight: number): void {
+    const { deferred } = this.result
+    if ('cycleTo' in child) {
+      const key = child.cycleTo
+      deferred.set(key, (deferred.get(key) ?? 0) + weight)
+      return
+    }
+    this.addOutcomes(child, weight)
+    if (child.deferred.size === 0) return
+    for (const [k, p] of child.deferred) {
+      deferred.set(k, (deferred.get(k) ?? 0) + p * weight)
+    }
+  }
 }
 
 interface EngineOptions {
@@ -29,22 +120,30 @@ export class CombatEngine {
   }
 
   simulate(initialState: CombatState): CombatOutcome[] {
-    // Cache: a node's result is `(outcomes, deferred)` where `deferred[k]`
-    // is probability mass that flows back to ancestor key `k` via cycles.
-    // The result is ONLY valid when all `deferred` keys are still in flight
-    // — they will absorb the deferred mass via self-loop redistribution
-    // when each of them finalizes. Cache hit = cached entry's `deferred`
-    // keys are all currently in-progress.
-    const subtreeCache = new Map<string, ExpansionResult>()
-    const inProgress = new Set<string>()
-
-    /** Every deferred key still on the DFS stack, so those ancestors will
-     *  absorb the mass themselves when they finalize. */
-    const allDepsInProgress = (result: ExpansionResult): boolean => {
-      for (const dep of result.deferred.keys()) {
-        if (!inProgress.has(dep)) return false
+    const rounds = new CombatRoundCache()
+    const completed = new WeakMap<
+      ResolvedSide,
+      WeakMap<ResolvedSide, ExpansionResult>
+    >()
+    const subtreeCache = new Map<string, CachedRound>()
+    // Intern terminal states once. Parents merge numeric ids hundreds of
+    // times without comparing or copying the corresponding unit hashes.
+    const terminals: TerminalOutcome[] = []
+    const leaves = new Map<string, ExpansionResult>()
+    const leafFor = (state: CombatState): ExpansionResult => {
+      const key = state.getUnitsHash()
+      let leaf = leaves.get(key)
+      if (!leaf) {
+        leaf = {
+          ids: [terminals.length],
+          probabilities: [1],
+          contiguous: true,
+          deferred: new Map(),
+        }
+        terminals.push(makeLeafOutcome(state))
+        leaves.set(key, leaf)
       }
-      return true
+      return leaf
     }
 
     /**
@@ -56,64 +155,45 @@ export class CombatEngine {
      *
      *     value(v) = outcomes(v) + Sum_k deferred(v)[k] * value(k)
      *
-     * resolves v without re-expanding its subtree. Deferred keys are always
-     * strict DFS ancestors (they originate from `cycleTo`, which only fires
-     * on keys currently in `inProgress`), so the recursion is well-founded;
-     * `seen` guards against a malformed graph rather than an expected one.
-     *
-     * A fully resolved entry carries no deferred mass, making it
-     * context-independent, so it replaces the cached entry and every later
-     * lookup hits it directly — the repair is paid for at most once per state.
-     * Returns null when the entry cannot be made usable here, in which case
-     * the caller falls through to a full re-expansion.
+     * resolves v without re-expanding its subtree. Many paths share the
+     * same partially resolved dependency. Its repair can also be reused
+     * while all its remaining ancestors are active. If that changes, start
+     * again from the original entry to preserve the order of addition.
+     * Only an unconditional result replaces the original entry.
      */
-    const resolveEntry = (
-      key: string,
-      seen: Set<string>,
-    ): ExpansionResult | null => {
-      const entry = subtreeCache.get(key)
-      if (!entry) return null
-      // Substitutable as-is when it owes nothing, and equally when it owes
-      // only to ancestors still in flight: folding it into the caller hands
-      // that debt to those same ancestors, which is exactly where the mass
-      // was already headed. Missing this case rejected 83% of repairs — a
-      // dependency that was itself fine, just not yet unconditional.
+    const resolveEntry = (node: CachedRound): ExpansionResult | null => {
+      const { result: entry, repair } = node
+      if (!entry || repair === null) return null
       if (entry.deferred.size === 0 || allDepsInProgress(entry)) return entry
-      if (seen.has(key)) return null
-      seen.add(key)
+      if (repair && allDepsInProgress(repair)) return repair
+      node.repair = null // Guard against recursion during this visit.
 
-      const outcomes: OutcomeRecord = new Map()
-      for (const [k, o] of entry.outcomes) outcomes.set(k, { ...o })
-      const deferred = new Map<string, number>()
+      const merged = new OutcomeAccumulator()
+      merged.addOutcomes(entry, 1)
+      const { deferred } = merged.result
 
       for (const [dep, mass] of entry.deferred) {
         // Still in flight: that ancestor will absorb the mass itself.
-        const sub = inProgress.has(dep) ? null : resolveEntry(dep, seen)
+        const sub = dep.inProgress ? null : resolveEntry(dep)
         if (!sub) {
           deferred.set(dep, (deferred.get(dep) ?? 0) + mass)
           continue
         }
-        for (const [k, o] of sub.outcomes) {
-          const p = o.probability * mass
-          const existing = outcomes.get(k)
-          if (existing) existing.probability += p
-          else outcomes.set(k, { ...o, probability: p })
-        }
         // A partially resolved dependency can still owe mass further up.
-        for (const [k, p] of sub.deferred) {
-          deferred.set(k, (deferred.get(k) ?? 0) + p * mass)
-        }
+        merged.merge(sub, mass)
       }
 
-      seen.delete(key)
-
-      const result: ExpansionResult = { outcomes, deferred }
+      const { result } = merged
       if (deferred.size === 0) {
-        subtreeCache.set(key, result)
-        return result
+        node.result = result
+        node.repair = undefined
+      } else if (allDepsInProgress(result)) {
+        node.repair = result
+      } else {
+        node.repair = undefined
+        return null
       }
-      // Anything left must still be in flight for this result to be usable.
-      return allDepsInProgress(result) ? result : null
+      return result
     }
 
     let nodes = 1
@@ -126,69 +206,43 @@ export class CombatEngine {
       state: CombatState,
       round: number,
       incomingMeta: MetaPhase,
-    ): ExpansionResult | { cycleTo: string } => {
+    ): Expansion => {
       let currentMeta = incomingMeta
-      let cacheKey: string | null = null
+      let active: CachedRound | undefined
 
-      const enterCombatRound = ():
-        | ExpansionResult
-        | { cycleTo: string }
-        | 'enter' => {
+      const enterCombatRound = (): Expansion | 'enter' => {
         round++
         const roundFlag = round <= 1 ? '1' : 'N'
         const key = `${roundFlag}|${state.getHash()}`
 
-        // Cache hit only if all deferred-mass dependencies are still
-        // in-progress (so they will absorb the deferred mass at their
-        // finalization step). Otherwise the cached result would leak
-        // probability into a context where no ancestor will resolve it.
-        const cached = subtreeCache.get(key)
-        if (cached) {
-          let usable = true
-          for (const dep of cached.deferred.keys()) {
-            if (!inProgress.has(dep)) {
-              usable = false
-              break
-            }
-          }
-          if (usable) {
-            if (cacheKey) inProgress.delete(cacheKey)
-            return cached
-          }
-
-          // Stale: some deferred dependency has finalized, so no ancestor is
-          // left to absorb its mass. Substituting the resolved dependency
-          // back in salvages the entry instead of re-expanding the subtree.
-          const resolved = resolveEntry(key, new Set())
-          if (resolved) {
-            if (cacheKey) inProgress.delete(cacheKey)
-            return resolved
-          }
+        let node = subtreeCache.get(key)
+        if (!node) {
+          node = { inProgress: false }
+          subtreeCache.set(key, node)
         }
 
-        if (inProgress.has(key)) {
-          if (cacheKey) inProgress.delete(cacheKey)
-          return { cycleTo: key }
-        }
+        const cached = node.result && resolveEntry(node)
+        const cycle = node.inProgress
+        if (active) active.inProgress = false
+        if (cached) return cached
+        if (cycle) return { cycleTo: node }
 
-        if (cacheKey) inProgress.delete(cacheKey)
-        cacheKey = key
-        inProgress.add(key)
+        active = node
+        node.inProgress = true
         return 'enter'
       }
 
-      const finalize = (
-        result: ExpansionResult | { cycleTo: string },
-      ): ExpansionResult | { cycleTo: string } => {
-        if (cacheKey !== null) {
+      const finalize = (result: Expansion): Expansion => {
+        if (active) {
           // Self-absorb deferred mass routed back to this very node.
           // Equivalent to expanding the geometric self-loop at this level.
-          if ('outcomes' in result) {
-            const selfMass = result.deferred.get(cacheKey)
+          if ('ids' in result) {
+            const selfMass = result.deferred.get(active)
             if (selfMass !== undefined && selfMass < 1) {
               const scale = 1 / (1 - selfMass)
-              for (const o of result.outcomes.values()) o.probability *= scale
-              result.deferred.delete(cacheKey)
+              for (let i = 0; i < result.probabilities.length; i++)
+                result.probabilities[i] *= scale
+              result.deferred.delete(active)
               if (result.deferred.size > 0) {
                 // Other deferred entries are downstream of this absorption
                 // and must scale with the same factor (they ride the same
@@ -199,12 +253,13 @@ export class CombatEngine {
               }
             } else if (selfMass !== undefined) {
               // selfMass >= 1 — pathological; treat as a pure cycle.
-              result.deferred.delete(cacheKey)
+              result.deferred.delete(active)
             }
-            subtreeCache.set(cacheKey, result)
+            active.result = result
+            active.repair = undefined
           }
-          inProgress.delete(cacheKey)
-          cacheKey = null
+          active.inProgress = false
+          active = undefined
         }
         return result
       }
@@ -235,8 +290,7 @@ export class CombatEngine {
         }
         if (state.isFinished() || round > this.maxRounds) {
           finalNodes++
-          const leaf = makeLeafOutcome(state)
-          return finalize({ outcomes: leaf, deferred: new Map() })
+          return finalize(leafFor(state))
         }
 
         if (state.pendingSteps.length === 0) {
@@ -254,55 +308,59 @@ export class CombatEngine {
           if (state.pendingSteps.length === 0) continue
         }
 
-        const outcomes = state.advance()
+        // At the safety cutoff the scheduler can stop partway through a
+        // script. Keep its ordinary step boundaries in that final round.
+        const outcomes =
+          round >= this.maxRounds ? state.advance() : state.advance(rounds)
 
-        nodes += outcomes.length
-        if (outcomes.length === 1 && outcomes[0].state === state) {
-          continue
+        if (Array.isArray(outcomes)) {
+          nodes += outcomes.length
+          if (outcomes.length === 1 && outcomes[0].state === state) continue
         }
 
-        const merged: OutcomeRecord = new Map()
-        const deferred = new Map<string, number>()
-
-        for (const child of outcomes) {
-          const r = expandNode(child.state, round, currentMeta)
-
-          if ('cycleTo' in r) {
-            deferred.set(
-              r.cycleTo,
-              (deferred.get(r.cycleTo) ?? 0) + child.probability,
+        const merged = new OutcomeAccumulator()
+        if (Array.isArray(outcomes)) {
+          for (const child of outcomes)
+            merged.merge(
+              expandNode(child.state, round, currentMeta),
+              child.probability,
             )
-            continue
-          }
-
-          for (const [key, o] of r.outcomes) {
-            const adjustedProb = o.probability * child.probability
-            const existing = merged.get(key)
-            if (existing) {
-              existing.probability += adjustedProb
-            } else {
-              merged.set(key, {
-                attackerData: o.attackerData,
-                defenderData: o.defenderData,
-                probability: adjustedProb,
-                winnerSide: o.winnerSide,
-                planetWinners: o.planetWinners,
-              })
+        } else {
+          // Cross the resolved sides in the same order as the dice kernel:
+          // the attacker's roll (hits on the defender) is the outer loop.
+          for (const d of outcomes.defender) {
+            let row = completed.get(d.side)
+            if (!row) completed.set(d.side, (row = new WeakMap()))
+            for (const a of outcomes.attacker) {
+              const probability = d.probability * a.probability
+              if (probability === 0) continue
+              nodes++
+              let child: Expansion | undefined = row.get(a.side)
+              if (!child) {
+                const next = combineSides(
+                  state,
+                  outcomes,
+                  a.side,
+                  d.side,
+                  currentMeta,
+                )
+                child = expandNode(next, round, currentMeta)
+                if ('ids' in child && child.deferred.size === 0)
+                  row.set(a.side, child)
+              }
+              merged.merge(child, probability)
             }
           }
-
-          for (const [k, p] of r.deferred) {
-            deferred.set(k, (deferred.get(k) ?? 0) + p * child.probability)
-          }
         }
 
-        return finalize({ outcomes: merged, deferred })
+        return finalize(merged.result)
       }
     }
 
     if (initialState.isFinished()) {
-      return outcomeRecordToArray(
-        makeLeafOutcome(initialState),
+      return extractOutcomes(
+        leafFor(initialState),
+        terminals,
         initialState.data.surfaces,
       )
     }
@@ -313,7 +371,7 @@ export class CombatEngine {
       console.log('Unique nodes =', nodes)
       console.log('Final nodes =', finalNodes)
     }
-    return outcomeRecordToArray(result.outcomes, initialState.data.surfaces)
+    return extractOutcomes(result, terminals, initialState.data.surfaces)
   }
 }
 
@@ -321,7 +379,7 @@ export class CombatEngine {
  *  `winnerSide` is normally derived when phase flow is exhausted, before the
  *  end script flips `isFinished`. The maxRounds escape hatch is the one path
  *  that reaches here without the end script, so fall back. */
-function makeLeafOutcome(state: CombatState): OutcomeRecord {
+function makeLeafOutcome(state: CombatState): TerminalOutcome {
   const { invasion } = state.data
   let winnerSide = state.data.winnerSide ?? 'draw'
   let planetWinners: Record<string, CombatWinner> | undefined
@@ -337,24 +395,22 @@ function makeLeafOutcome(state: CombatState): OutcomeRecord {
       invasion.planets.map((planet, i) => [planet, results[i]]),
     )
   }
-  const key = state.getUnitsHash()
-  const record: OutcomeRecord = new Map()
-  record.set(key, {
+  return {
     attackerData: state.data.attacker,
     defenderData: state.data.defender,
-    probability: 1,
     winnerSide,
     planetWinners,
-  })
-  return record
+  }
 }
 
-function outcomeRecordToArray(
-  record: OutcomeRecord,
+function extractOutcomes(
+  result: ExpansionResult,
+  terminals: TerminalOutcome[],
   surfaces: CombatState['data']['surfaces'],
 ): CombatOutcome[] {
   const results: CombatOutcome[] = []
-  for (const [, o] of record) {
+  for (let i = 0; i < result.ids.length; i++) {
+    const o = terminals[result.ids[i]]
     const attacker = extractSurvivors(o.attackerData, surfaces)
     const defender = extractSurvivors(o.defenderData, surfaces)
 
@@ -365,7 +421,7 @@ function outcomeRecordToArray(
       defenderSurfaces: defender.bySurface,
       winner: o.winnerSide,
       ...(o.planetWinners && { planetWinners: o.planetWinners }),
-      probability: o.probability,
+      probability: result.probabilities[i],
     })
   }
   return results

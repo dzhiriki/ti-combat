@@ -300,7 +300,7 @@ export interface AbilityCallContext {
    *  before each `isCallable`/`call` invocation. */
   readonly this: Ability
   logger?: Logger
-  /** Run abilities for the given timing inline during this call */
+  /** Queue a timing from this side after the current handler returns. */
   trigger<K extends AbilityTiming>(name: K, context: TimingContextMap[K]): void
   /** Run the running ability's `declareChanges`, so an invoke applies the
    *  effect setup already previews without repeating its code. `params`
@@ -412,6 +412,13 @@ export interface AbilityCallContext {
 // Auto-generate invoke type for each timing
 type AbilityInvokeFor<TParams, T extends AbilityTiming> = {
   timing: T
+  /** Inferred at build time for deterministic handlers limited to this
+   *  side and incoming hits. Events emitted by the opponent via ctx.trigger
+   *  skip both the guard and effect. */
+  independentHits?: boolean
+  /** Inferred timings this invoke can enqueue via ctx.trigger. An
+   *  unexpected trigger during a split requires a joint roll. */
+  triggers?: readonly AbilityTiming[]
   /** Restrict this invoke to specific meta-phase(s). When set, the invoke
    *  fires only if any phase in the active phase stack matches. Nested
    *  phases propagate: AFB nested inside SPACE_COMBAT has active stack
