@@ -125,11 +125,8 @@ a check there too.
   `tests/engine/function-invoke.test.ts`). The no-unit external fallback in
   `collectAbilityCandidates` and the OTHER-slot construction in
   `create-game-data.ts` read `ability.invoke` without a side context and treat
-  a factory as "no external invokes", and `removeUnitInvokes`'s
-  per-unit-death sweep skips candidates that fail `hasStaticInvokes` rather
-  than resolving them, since resolving would need per-unit params/ctx it
-  doesn't have on that path — so unit-sourced candidates must keep the array
-  form (`tests/ability-invariants.test.ts` enforces it). Code that reads
+  a factory as "no external invokes". Unit-sourced candidates must keep the
+  array form (`tests/ability-invariants.test.ts` enforces it). Code that reads
   `ability.invoke` directly as an array (clone-for-rekey copies,
   PREPARE-invoke extraction for Singularity/Ssruu-style copiers) must guard
   with `hasStaticInvokes(ability)` first — see the guards in
@@ -170,6 +167,11 @@ a check there too.
   Miniaturization, Eidolon Maximum), so copied or transformed stats are in
   place before Capacity and Fleet Pool enforce. Don't give an ability
   `declareChanges` if its PREPARE must keep its registration position.
+
+- **PREPARE can acquire a timing step mid-pass.** A scripted ability
+  pass can reuse its dispatching step until it parks. A top-level call
+  starts without one. Read `currentStep` again when selecting each next
+  ability because an earlier call may have queued `WHEN_GALVANIZE`.
 
 - **Copiers replay another ability's invokes as that ability.** Technological
   Singularity and TF Singularity run a gained ability's PREPARE inside
@@ -516,6 +518,12 @@ a check there too.
   engine). A new `SideStateData` field is a compile error there until listed;
   never attach ad-hoc properties to side objects, and avoid conditional
   spreads (`...(x && { x })`) in per-branch literals.
+
+- **Filtered invoke indexes can still be shared.** Branches spending the
+  same last use or losing the same unit reuse the filtered side's index.
+  Unchanged timing arrays can also belong to the parent. Call
+  `ensureOwnInvokes(side)` before inserting or sorting. Replacing an array
+  in `_allInvokes` leaves the opposite side shared.
 
 - **Surface membership is derived from the two packed unit pools and
   `unitSurface`.** Keep location metadata for destroyed IDs because reactions
