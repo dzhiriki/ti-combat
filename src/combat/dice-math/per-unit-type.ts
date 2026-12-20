@@ -83,41 +83,7 @@ export function runPerUnitTypeMode(input: PerUnitTypeInput): DiceMathBranch[] {
     // phantom use, divergent state hashes inflate the cache, and odds
     // shift even though nothing was actually rerolled.
     if (sideRerolls.length > 0 && sources.length > 0) {
-      branches = applyRerollSpecs(
-        branches,
-        sourceMap,
-        sideRerolls,
-        (base, hits, probability, spec, consumed) => {
-          // Bill the uses on the rerolled output. Branches whose `rerollIf`
-          // didn't fire skip this factory entirely and keep their use.
-          // Key by `(ownerSide, abilityKey)` so when both sides own the
-          // same ability (e.g. attacker + defender both running
-          // SCRAMBLE_FREQUENCY) each side's fire bills its own owner.
-          // `consumed` is 1 except for per-unit rerolls (units rerolled;
-          // 0 in outcomes where no unit qualified — nothing billed).
-          // Specs with `consumeUseIf` defer billing to `markOneShotUses`,
-          // which evaluates the predicate with the side context; billing
-          // here too would double-spend (Munitions Reserves already paid
-          // at START_OF_COMBAT_ROUND).
-          if (consumed === 0 || spec.consumeUseIf !== undefined) {
-            return {
-              probability,
-              hits,
-              usesDelta: base.usesDelta,
-              pendingEffects: base.pendingEffects,
-            }
-          }
-          const usesDelta = new Map(base.usesDelta)
-          usesDelta.set(`${spec.ownerSide}|${spec.key}`, consumed)
-          return {
-            probability,
-            hits,
-            usesDelta,
-            pendingEffects: base.pendingEffects,
-          }
-        },
-      )
-      branches = collapseSideBranches(branches)
+      branches = rerollBranches(branches, sourceMap, sideRerolls)
     }
     // ROLL_TRIGGER runs BEFORE CONDITIONAL_MODIFIER even though the spec
     // lists the conditional pass as step 4 and the trigger pass as step 5.
@@ -244,6 +210,37 @@ interface SideBranch {
   /** Side-effect entries forwarded to the engine's branch dispatcher.
    *  Populated by ROLL_TRIGGER specs that carry an `effect` callback. */
   pendingEffects: PendingEffect[]
+}
+
+/** No trigger effects exist yet. All branches have exactly the same
+ *  source keys, so hit counts in that fixed order and the owner's billed
+ *  uses fully identify an outcome. Preserve first-seen order and add
+ *  probabilities as each result arrives. */
+function rerollBranches(
+  branches: SideBranch[],
+  sourceMap: Record<Source, FlatSource>,
+  specs: RerollTargetSpec[],
+): SideBranch[] {
+  if (branches.length === 0) return []
+  const sources = Object.keys(branches[0].hits)
+  const byKey = new Map<string, SideBranch>()
+  let lastUses: Map<string, number> | undefined
+  let prefix = ''
+  applyRerollSpecs(branches, sourceMap, specs, (base, hits) => {
+    if (base.usesDelta !== lastUses) {
+      lastUses = base.usesDelta
+      prefix = serializeUses(lastUses) + '|'
+    }
+    let key = prefix
+    for (const source of sources) key += hits[source] + ','
+    let result = byKey.get(key)
+    if (!result) {
+      result = { ...base, hits, probability: 0 }
+      byKey.set(key, result)
+    }
+    return result
+  })
+  return Array.from(byKey.values())
 }
 
 function initialBranches(

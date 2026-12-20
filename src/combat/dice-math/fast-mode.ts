@@ -180,28 +180,23 @@ function planSideWithRerolls(
   const sources = side.buckets.flatMap(b =>
     b.sources.map(src => sourceMap[src]).filter((s): s is FlatSource => !!s),
   )
-  let branches = initialPerSourceBranches(sources)
-  branches = applyRerollSpecs(
-    branches,
+  const outcomes = new Map<string, SideOutcome>()
+  applyRerollSpecs(
+    initialPerSourceBranches(sources),
     sourceMap,
     rerolls,
-    // Fast mode only runs when there's no `rerollIf` predicate (every
-    // branch fires unconditionally), so per-branch use billing isn't
-    // needed here — `markOneShotUses` handles the (unconditional)
-    // accounting for these specs.
-    (_base, hits, probability) => ({ hits, probability }),
+    (_base, hits) => {
+      const bucketHits = side.buckets.map(b =>
+        b.sources.reduce((sum, src) => sum + (hits[src] ?? 0), 0),
+      )
+      const key = bucketHits.join(',')
+      const existing = outcomes.get(key)
+      if (existing) return existing
+      const result = { probability: 0, bucketHits }
+      outcomes.set(key, result)
+      return result
+    },
   )
-
-  const outcomes = new Map<string, SideOutcome>()
-  for (const branch of branches) {
-    const bucketHits = side.buckets.map(b =>
-      b.sources.reduce((sum, src) => sum + (branch.hits[src] ?? 0), 0),
-    )
-    const key = bucketHits.join(',')
-    const existing = outcomes.get(key)
-    if (existing) existing.probability += branch.probability
-    else outcomes.set(key, { probability: branch.probability, bucketHits })
-  }
   return { outcomes: Array.from(outcomes.values()) }
 }
 

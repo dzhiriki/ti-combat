@@ -261,8 +261,7 @@ function markOneShotUses(
   for (const branch of branches) {
     for (const d of rerollDecls) {
       // Key by `(ownerSide, abilityKey)` so two sides owning the same
-      // ability bill independently. See per-unit-type factory for the
-      // matching convention.
+      // ability bill independently. See billingFor in apply-rerolls.ts.
       const key = `${d.ownerSide}|${d.abilityKey}`
       if (branch.usesDelta.has(key)) continue
       const baseUses = abilityUses.get(key)
@@ -278,12 +277,9 @@ function markOneShotUses(
         branch.usesDelta.set(key, 1)
         continue
       }
-      // No `consumeUseIf` override: per-branch billing for conditional
-      // (`rerollIf`) and unit-scoped (`unitType`) rerolls is handled inside
-      // `applyRerollSpecs` (the factory marks `usesDelta[spec.key]` on the
-      // rerolled output, leaving unfired branches' use intact).
-      // Unconditional rerolls in fast-mode lack that per-branch tracking,
-      // so bill them here.
+      // applyRerollSpecs bills conditional and unit-scoped rerolls only
+      // on branches where they fired. Fast mode leaves unconditional
+      // rerolls for this pass.
       if (d.rerollIf === undefined && !d.unitType?.length) {
         branch.usesDelta.set(key, 1)
       }

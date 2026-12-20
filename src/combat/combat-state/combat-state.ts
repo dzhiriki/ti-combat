@@ -1168,7 +1168,7 @@ export class CombatState {
 
       // Apply usesDelta — decrement each ability's `uses` on its owner side.
       // Abilities with non-finite (Infinity) uses are skipped: they're
-      // unlimited by design, so the per-fire billing factory's delta is
+      // unlimited by design, so the per-branch use count is
       // a no-op for them. Without this guard, the fallback `currentUses=0`
       // would write `0 - 1 = -1` into liveAbilities and accidentally gate
       // future dispatches.

@@ -101,14 +101,12 @@ a check there too.
   (see Bone Picked Clean, Munitions Reserves).
 
 - **REROLL decls are billed in TWO places — `consumeUseIf` must be honored
-  by both.** The per-unit-type reroll factory (`runPerUnitTypeMode` →
-  `applyRerollSpecs`) sets `usesDelta` on every fired branch, and
-  `markOneShotUses` then skips any key already present. A `RerollDecl`
-  with `consumeUseIf` (Munitions Reserves, which pays at
-  START_OF_COMBAT_ROUND via the normal dispatch decrement) must therefore
-  carry `consumeUseIf` onto `RerollTargetSpec` so the factory defers
-  billing; otherwise the reroll bills a second use per round (symptom:
-  `uses: 1` and `uses: 2` both fire for one round, `uses` goes negative).
+  by both.** In per-unit-type mode `billingFor` in `apply-rerolls.ts` sets
+  `usesDelta` on each fired branch. Then `markOneShotUses` skips any key
+  already present. Copy `consumeUseIf` from `RerollDecl` to
+  `RerollTargetSpec` so `billingFor` defers to that predicate.
+  Otherwise Munitions Reserves pays both at START_OF_COMBAT_ROUND and
+  during the reroll, exhausting two uses in a single round.
 
 - **One external invoke poisons the rest on non-owner sides.** An ability
   with ANY `external: true` invoke dispatches ONLY its external invokes on a
@@ -573,6 +571,11 @@ a check there too.
   would reach, without the linear algebra.
 
 ## Dice-math kernel
+
+- **Treat reroll hit maps as immutable.** A whole-pool reroll shares the
+  same maps across branches with different weights or billed uses. Each
+  strategy sees the full marginal from the preceding pass. Stream the
+  last pass into the accumulator in enumeration order.
 
 - **All conditional ±1 flips resolve in ONE joint pass after the attacker ×
   defender cross-product.** Positive flips act on natural misses, negative
