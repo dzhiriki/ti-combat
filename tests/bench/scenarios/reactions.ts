@@ -2,7 +2,7 @@ import type { CombatStateConfig } from '@/hooks/combat-setup/build-combat-state'
 
 // These effects depend on both sides. Keep the full branch and ability
 // scripts represented alongside rounds that can resolve independently.
-const fleet = { DREADNOUGHT: 2, CRUISER: 1, FIGHTER: 5 }
+const fleet = { DREADNOUGHT: 2, CRUISER: 1, FIGHTER: 6 }
 const ground = { INFANTRY: 7, MECH: 2 }
 
 export default [
@@ -11,7 +11,7 @@ export default [
     mode: 'SPACE',
     attacker: {
       faction: 'MENTAK_COALITION',
-      units: { FLAGSHIP: 1, DREADNOUGHT: 2, FIGHTER: 6 },
+      units: { FLAGSHIP: 1, DREADNOUGHT: 2, FIGHTER: 7 },
     },
     defender: { faction: 'ARBOREC', units: fleet },
   },

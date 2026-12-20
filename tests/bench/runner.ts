@@ -10,8 +10,8 @@ import {
 } from '@/hooks/combat-setup/build-combat-state'
 
 // Every file in ./scenarios is a scenario named after the file. Its default
-// export is one combat config or a list of them. Size each at ~50–100ms so a
-// compare run stays around a minute.
+// export is one combat config or a list of them. Aim for about 50 ms per
+// scenario per measured iteration after warming up the full suite.
 const modules = import.meta.glob<CombatStateConfig | CombatStateConfig[]>(
   './scenarios/*.ts',
   { eager: true, import: 'default' },

@@ -19,7 +19,7 @@ const TYPES: SideConfig['units'] = {
 
 const types = Object.entries(TYPES)
 const configs: CombatStateConfig[] = []
-for (let mask = 1; mask < 1 << types.length; mask += 41) {
+for (let mask = 1; mask < 1 << types.length; mask += 7) {
   const units = Object.fromEntries(
     types.filter((_, i) => mask & (1 << i)),
   ) as SideConfig['units']

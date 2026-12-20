@@ -1,6 +1,6 @@
 import type { CombatStateConfig } from '@/hooks/combat-setup/build-combat-state'
 
-const fleet = { DREADNOUGHT: 2, CRUISER: 1, FIGHTER: 4 }
+const fleet = { DREADNOUGHT: 2, CRUISER: 2, FIGHTER: 9 }
 
 export default [
   // Reroll the defender's entire pool, then reroll its remaining misses.
