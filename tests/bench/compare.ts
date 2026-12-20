@@ -1,16 +1,21 @@
 // Compares engine performance of the working tree against a git ref.
 //
-// Absolute timings depend on the machine, so there is no stored baseline:
-// `src/` of the base ref is extracted next to the working tree, both are
-// bundled with the same harness, and the two bundles are run in alternating
-// rounds on the same machine. Only the per-round head/base ratio is judged.
+// Bundle each revision's engine and build transforms with the same harness.
+// Absolute timings depend on the machine. Run both bundles in alternating
+// rounds on the same machine and compare their per-round ratios.
 //
 //   npm run bench                 # working tree vs HEAD
 //   npm run bench -- main         # working tree vs main
 //   npm run bench -- --help
 
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 
@@ -25,6 +30,7 @@ type Side = 'base' | 'head'
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const CACHE_DIR = path.join(ROOT, 'node_modules/.cache/bench')
 const RUNNER = path.join(import.meta.dirname, 'runner.ts')
+const ENGINE_PATHS = ['src', 'vite-plugins']
 const SCENARIOS = readdirSync(path.join(import.meta.dirname, 'scenarios'))
   .filter(file => file.endsWith('.ts'))
   .map(file => path.basename(file, '.ts'))
@@ -32,7 +38,7 @@ const SCENARIOS = readdirSync(path.join(import.meta.dirname, 'scenarios'))
 
 const USAGE = `Usage: npm run bench -- [base-ref] [options]
 
-Compares src/ in the working tree against [base-ref] (default: HEAD).
+Compares the working tree's engine against [base-ref] (default: HEAD).
 
 Options:
   --rounds <n>       base/head process pairs to run (default: 10)
@@ -56,24 +62,31 @@ function intOption(name: string, value: string, min: number): number {
   return parsed
 }
 
-function extractSource(sha: string): string {
-  const dir = path.join(CACHE_DIR, 'base-src')
-  const archive = path.join(CACHE_DIR, 'base-src.tar')
-  rmSync(dir, { recursive: true, force: true })
-  mkdirSync(dir, { recursive: true })
-  git('archive', '--output', archive, sha, 'src')
-  execFileSync('tar', ['-xf', archive, '-C', dir])
-  return path.join(dir, 'src')
+async function bundleBase(sha: string): Promise<string> {
+  // Node's native config loader cannot load TypeScript under node_modules.
+  const dir = mkdtempSync(path.join(ROOT, '.bench-'))
+  try {
+    const archive = path.join(dir, 'base.tar')
+    // Refs predating build-time inference only have src/.
+    const paths = git('ls-tree', '--name-only', sha, '--', ...ENGINE_PATHS)
+    git('archive', '--output', archive, sha, ...paths.split('\n'))
+    execFileSync('tar', ['-xf', archive, '-C', dir])
+    return await bundle('base', dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
-async function bundle(side: Side, srcDir: string): Promise<string> {
+async function bundle(side: Side, dir: string): Promise<string> {
   const outDir = path.join(CACHE_DIR, side)
+  const config = path.join(dir, 'vite-plugins/combat.config.ts')
   await build({
-    configFile: false,
+    configFile: existsSync(config) ? config : false,
+    configLoader: 'native',
     root: ROOT,
     logLevel: 'warn',
     publicDir: false,
-    resolve: { alias: { '@': srcDir } },
+    resolve: { alias: { '@': path.join(dir, 'src') } },
     ssr: { noExternal: true },
     build: {
       ssr: RUNNER,
@@ -146,24 +159,25 @@ async function main() {
   const baseLabel = baseSha.startsWith(baseRef)
     ? shortSha
     : `${baseRef} (${shortSha})`
-  const headLabel = git('status', '--porcelain', '--', 'src')
+  const headLabel = git('status', '--porcelain', '--', ...ENGINE_PATHS)
     ? 'working tree'
     : git('rev-parse', '--short', 'HEAD')
   const title = `Performance: ${baseLabel} → ${headLabel}`
 
   console.info(title)
   const identical =
-    git('diff', '--stat', baseSha, '--', 'src') === '' &&
-    git('ls-files', '--others', '--exclude-standard', '--', 'src') === ''
+    git('diff', '--stat', baseSha, '--', ...ENGINE_PATHS) === '' &&
+    git('ls-files', '--others', '--exclude-standard', '--', ...ENGINE_PATHS) ===
+      ''
   if (identical) {
     console.info(
-      `src/ is identical to ${baseLabel}, so this run only measures noise.`,
+      `Engine sources match ${baseLabel}, so this run only measures noise.`,
     )
   }
 
   const bundles: Record<Side, string> = {
-    base: await bundle('base', extractSource(baseSha)),
-    head: await bundle('head', path.join(ROOT, 'src')),
+    base: await bundleBase(baseSha),
+    head: await bundle('head', ROOT),
   }
 
   const samples: Record<Side, Record<string, number[]>> = {

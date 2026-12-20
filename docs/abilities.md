@@ -183,14 +183,13 @@ invoke: [
   {
     timing: AbilityTiming,         // When to fire
     context?: MetaPhase | MetaPhase[],  // Restrict to specific meta-phases
-    side?: 'OWN' | 'OPPONENT',    // Filter by trigger side (see Trigger System)
     isCallable?: (...) => boolean, // Guard (optional, default: always callable)
     call: (...) => void,           // Execution
   }
 ]
 ```
 
-**`side: 'OWN' | 'OPPONENT'`** — filters the invoke by which side caused the trigger. Only meaningful for triggered timings (e.g., `AFTER_SUSTAIN_DAMAGE_USE`). `'OWN'` means the invoke fires only for the side that triggered the event. `'OPPONENT'` means it fires only for the other side. Omit for no filtering (fires for both sides).
+Vite infers [independent hit resolution](#independent-hit-resolution) for eligible invokes in `src/data`.
 
 **`context`** — restricts invoke to specific meta-phases. Only fires when `state.currentPhase.meta` matches:
 
@@ -903,39 +902,36 @@ For a given timing, the tracker ensures:
 - Config abilities fire at most once per timing phase
 - Unit abilities fire once per unit instance
 
-If an ability destroys units (and the timing is not AFTER_DESTROY), the system automatically runs `AFTER_DESTROY` for any destroyed units.
+When an ability calls `destroyUnits`, the engine queues `DESTROY`, `WHEN_DESTROY` and `AFTER_DESTROY` for the units that were removed.
 
 ## Trigger System
 
-Abilities can emit **trigger events** via `ctx.trigger()` during their `call`. Triggers are processed immediately after the ability's `produce()` completes, before `AFTER_DESTROY` checks.
+An ability can queue another timing with `ctx.trigger()`. The current pass pauses after the handler returns. The engine processes queued timings in reverse order, including any further triggers, then resumes the original pass. Each timing checks registered handlers on both sides.
 
-Currently supported triggers:
+For example, Sustain Damage queues two timings.
 
 | Trigger Name               | Emitted By     | Description                                           |
 | -------------------------- | -------------- | ----------------------------------------------------- |
 | `WHEN_SUSTAIN_DAMAGE_USE`  | Sustain Damage | Fires immediately when a unit sustains (before AFTER) |
 | `AFTER_SUSTAIN_DAMAGE_USE` | Sustain Damage | Fires immediately after a unit sustains               |
 
-### How Triggers Work
+### Independent hit resolution
 
-1. During `call`, the ability calls `ctx.trigger('WHEN_SUSTAIN_DAMAGE_USE', unitId)` then `ctx.trigger('AFTER_SUSTAIN_DAMAGE_USE', unitId)`
-2. After `produce()`, the system runs `runAbilities(...)` for each trigger sequentially — `WHEN_` resolves fully before `AFTER_` begins
-3. Invokes with `side: 'OWN'` fire only for the trigger side; `side: 'OPPONENT'` fire only for the other side
-4. The trigger side goes first in the alternating resolution loop
-5. Abilities in triggered windows cannot emit new triggers (recursion prevention)
+Write the guard and effect normally. The Vite plugin generates `independentHits` and the list of possible `triggers` at build time. Use literal timing names in `ctx.trigger()` calls so the plugin can follow them, including conditional calls in local helpers.
 
-### Example: Reacting to Sustain Damage
+The plugin checks each entry in a static `invoke` array separately. It analyzes `BEFORE_ASSIGN_HITS`, `AFTER_ASSIGN_HITS_STEP`, `CLEANUP_ROUND` and the two Sustain Damage timings. Both the guard and effect must use only the side's own data, its incoming hits and supported operations. Unresolved helpers, dynamic API access, invoke factories and unsupported operations keep the normal joint execution path.
+
+A reaction can depend on the opponent even if it changes only its own state. For Sustain Damage, start the guard with `ctx.api.own.hasUnit(unit)` to establish who sustained. This example cancels one extra hit.
 
 ```typescript
-invoke: [
-  {
-    timing: 'AFTER_SUSTAIN_DAMAGE_USE',
-    side: 'OPPONENT', // React when opponent sustains
-    isCallable: (params, ctx, unitId) => { ... },
-    call: (ctx, params, unitId) => { ... },
-  },
-]
+{
+  timing: 'WHEN_SUSTAIN_DAMAGE_USE',
+  isCallable: (_, ctx, unit) => ctx.api.own.hasUnit(unit),
+  call: ctx => ctx.api.own.reduceHits(1),
+}
 ```
+
+Each `ctx.trigger()` records the side that queued the event, including in nested reactions. The engine skips an opposing `independentHits` listener before evaluating its guard. Scheduled timings without an emitter still run for both sides.
 
 ## Checklist for New Abilities
 

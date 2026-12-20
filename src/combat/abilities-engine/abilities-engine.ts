@@ -1008,6 +1008,7 @@ export class AbilitiesEngine {
     const step = dispatchStep ?? this._combatState.currentStep
     const phase = step?.phase.length ? step.phase : this.defaultPhase()
     const invokes = this.getInvokesForTiming(timing, side, phase)
+    const triggerSide = dispatchStep?.triggerSide
 
     const sideTracker = tracker[side]
 
@@ -1015,6 +1016,8 @@ export class AbilitiesEngine {
       const { ability, invoke, params, source, ownerFaction } = entry
 
       if (sideTracker.has(entry.trackerKey)) continue
+      if (triggerSide && triggerSide !== side && invoke.independentHits)
+        continue
 
       if (
         source.type === 'deploy' &&
