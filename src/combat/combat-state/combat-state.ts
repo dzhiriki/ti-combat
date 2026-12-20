@@ -46,6 +46,7 @@ import {
   hasPhaseCategories,
   participatesInCombat,
 } from '../utils/unit-combat-properties'
+import type { CombatRound, CombatRoundCache } from './combat-round-cache'
 import { getNextPhaseInFlow, isCombatMeta } from './phase-utils'
 import {
   collectPlanetUseLimits,
@@ -147,6 +148,8 @@ export class CombatState {
   _logger?: Logger
   private _params!: AbilitiesEngine
   private _collapseThreshold?: number
+  /** Set only on a private branch resolving one incoming hit count. */
+  _independentSide?: CombatSide
   public _invokes!: InvokeCollections
   /** Per-side ownership flag for CoW of `_invokes`. Mutating one side
    *  (e.g. via `removeUnitInvokes`) only triggers a clone of THAT side's
@@ -378,12 +381,13 @@ export class CombatState {
     return this.data.isFinished === true
   }
 
-  getAssignHitsScript(phase: MetaPhase[]): PhaseStep[] {
+  getAssignHitsScript(phase: MetaPhase[], standardRound = false): PhaseStep[] {
     return [
       {
         kind: 'timing',
         timing: 'BEFORE_ASSIGN_HITS',
         phase,
+        standardRound,
       },
       {
         kind: 'method',
@@ -435,11 +439,17 @@ export class CombatState {
    * stack, and must resolve transitions (via the flow arrays /
    * `transitionTarget`) between scripts.
    */
+  public advance(rounds: CombatRoundCache): StateWithProbability[] | CombatRound
   public advance(
-    enableLog = false,
+    enableLog?: boolean,
     stopAt?: (step: PhaseStep) => boolean,
-  ): StateWithProbability[] {
-    if (enableLog && !this._logger) {
+  ): StateWithProbability[]
+  public advance(
+    mode: boolean | CombatRoundCache = false,
+    stopAt?: (step: PhaseStep) => boolean,
+  ): StateWithProbability[] | CombatRound {
+    const rounds = typeof mode === 'boolean' ? undefined : mode
+    if (mode === true && !this._logger) {
       this._logger = Logger.create()
     }
 
@@ -462,12 +472,22 @@ export class CombatState {
         if (branches !== undefined) return branches
         // Parked (pass wrote a frame back) — leave the step in place so the
         // next iteration re-peeks it. `stopAt` may match on the resume path.
-        if (step.frame) continue
+        if (step.frame) {
+          if (rounds && step.timing === 'AFTER_DICE_ROLL_STEP') {
+            const restart = rounds.restart(this)
+            if (restart) return restart
+          }
+          continue
+        }
         this._popTopStep()
         continue
       }
 
       this._popTopStep()
+      if (rounds && step.fn === CombatState.prototype._rollDice) {
+        const branches = rounds.roll(this, step.phase, this._collapseThreshold)
+        if (branches) return branches
+      }
       const result = step.fn.call(this, step.phase, step.payload)
       if (result !== undefined) return result
     }
@@ -616,7 +636,7 @@ export class CombatState {
             : []),
           { kind: 'timing', timing: 'ANNOUNCE_RETREAT_STEP', phase },
           buildCombatDiceRollGroup({ phase }),
-          ...this.getAssignHitsScript(phase),
+          ...this.getAssignHitsScript(phase, true),
           { kind: 'timing', timing: 'AFTER_ASSIGN_HITS_STEP', phase },
           {
             kind: 'method',
@@ -1278,7 +1298,7 @@ export class CombatState {
 
     this.pendingSteps = basePendingSteps
     this._invokes = baseInvokes
-    // Sibling branches may still reference these indexes.
+    // Sibling branches and the round cache may still reference these indexes.
     this._invokesOwned = { attacker: false, defender: false }
     this._allInvokes = baseAllInvokes
     this._allInvokesOwned = false
@@ -1631,7 +1651,7 @@ export function buildUnitAbilityDiceRollGroup(args: {
  *  format. When `customDice` is provided (e.g. by `ctx.resolveStep` with
  *  explicit dice), it's used as-is with an empty unit index (custom
  *  entries don't correspond to real units). */
-function collectSideDice(
+export function collectSideDice(
   state: CombatStateData,
   side: CombatSide,
   ctx: DiceRollContext,

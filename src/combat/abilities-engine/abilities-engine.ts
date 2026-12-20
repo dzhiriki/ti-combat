@@ -27,6 +27,11 @@ import {
   AbilityBranchInterrupt,
   AbilityContext,
 } from './api/ability-api'
+import {
+  independentHitContext,
+  needsJointRoll,
+  readOnly,
+} from './independent-hits'
 import { hasStaticInvokes, resolveInvokes } from './resolve-invokes'
 import { createRuntimeAbilityList } from './runtime-ability-list'
 import type {
@@ -1002,6 +1007,8 @@ export class AbilitiesEngine {
     tracker: InvocationTracker,
     logger?: Logger,
   ): 'ran' | 'ran-stay' | 'skipped' | 'parked' {
+    const independentSide = this._combatState._independentSide
+    if (independentSide && side !== independentSide) return 'skipped'
     const state = this._combatState.data
     // A scripted pass keeps its step until it parks. A top-level pass
     // (PREPARE) can acquire one mid-pass, e.g. from WHEN_GALVANIZE.
@@ -1065,9 +1072,14 @@ export class AbilitiesEngine {
       ctx.ownerFaction = ownerFaction
       ctx.ability = ability
 
+      const handlerCtx = independentSide
+        ? independentHitContext(ctx, invoke)
+        : ctx
+      if (independentSide) freshParams = readOnly(freshParams)
+
       let canCall: boolean
       if (inv.isCallable) {
-        canCall = inv.isCallable(freshParams, ctx, context)
+        canCall = inv.isCallable(freshParams, handlerCtx, context)
       } else {
         canCall = true
       }
@@ -1131,17 +1143,16 @@ export class AbilitiesEngine {
         }
 
         try {
-          inv.call(ctx, freshParams, context)
+          inv.call(handlerCtx, freshParams, context)
 
           if (shouldDecrementUses) decrementUses(state, side, ability.key, this)
           ctx.resetAfterCall()
         } catch (e) {
+          ctx.resetAfterCall()
           if (!(e instanceof AbilityBranchInterrupt)) {
             if (step) step.frame = undefined
             throw e
           }
-
-          ctx.resetAfterCall()
 
           for (const branch of e.branches) {
             const saved = this._saveBranchState()
@@ -1465,6 +1476,9 @@ export class AbilitiesEngine {
         }
         if (positions.length < 2) continue
 
+        // Billing a finite use can re-register a unit ability. Its sort
+        // callback has a full context outside the checked trigger graph.
+        if (this._combatState._independentSide) throw needsJointRoll
         const firstEntry = entries[positions[0]]
         const mergedParams = liveOverlay
           ? { ...firstEntry.params, ...liveOverlay }

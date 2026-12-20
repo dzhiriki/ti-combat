@@ -14,6 +14,7 @@ import {
 } from './phases/apply-rerolls'
 import { collapseSideOutcomes } from './phases/collapse-side-outcomes'
 import type { Bucket, PreSplit, SideBuckets } from './pre-split'
+import type { HitsDist } from './reroll-strategy'
 import type {
   CollectedDice,
   FlatSource,
@@ -126,6 +127,23 @@ interface SideOutcome {
 
 interface SidePlan {
   outcomes: SideOutcome[]
+}
+
+/** One unrestricted combat bucket, kept separate from the opponent's
+ *  distribution so hit assignment can run before the cross product. */
+export function singlePoolHits(
+  dice: SideDiceCollection,
+  collapseThreshold?: number,
+): HitsDist {
+  const sourceMap = buildSourceMap(dice)
+  const pmf = bucketPmf(sourceMap, Object.keys(sourceMap) as Source[])
+  const outcomes = []
+  for (let hits = 0; hits < pmf.length; hits++) {
+    if (pmf[hits] !== 0) outcomes.push({ hits, probability: pmf[hits] })
+  }
+  return collapseThreshold === undefined
+    ? outcomes
+    : collapseSideOutcomes(outcomes, o => o.hits, collapseThreshold)
 }
 
 function planSide(

@@ -931,7 +931,11 @@ A reaction can depend on the opponent even if it changes only its own state. For
 }
 ```
 
-Each `ctx.trigger()` records the side that queued the event, including in nested reactions. The engine skips an opposing `independentHits` listener before evaluating its guard. Scheduled timings without an emitter still run for both sides.
+Each `ctx.trigger()` records the side that queued the event, including in nested reactions. In both joint and independent execution, the engine skips an opposing `independentHits` listener before evaluating its guard. Scheduled timings without an emitter still run for both sides.
+
+The cache follows the inferred triggers recursively in the active phase. Both fleets can use Duranium Armor independently because each reacts only to its own Sustain Damage. An unmarked listener on either side or a cycle requires joint execution. Reflective Shielding adds hits to the opponent, so it stays joint. Direct Hit can destroy a sustaining Yin flagship and trigger Van Hauge, destroying both fleets.
+
+During independent execution, the engine restricts both the guard and the effect to the operations exposed in `src/combat/abilities-engine/independent-hits.ts`. An undeclared trigger or an unsupported operation such as `destroyUnits`, `rollDice` or access to the opponent discards the speculative branch and retries the roll jointly. Keep handlers free of external side effects because a retry can run them again.
 
 ## Checklist for New Abilities
 

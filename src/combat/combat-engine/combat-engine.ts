@@ -1,4 +1,9 @@
-import { CombatState } from '../combat-state/combat-state'
+import {
+  combineSides,
+  CombatRoundCache,
+  type ResolvedSide,
+} from '../combat-state/combat-round-cache'
+import type { CombatState } from '../combat-state/combat-state'
 import { getInitialMetaPhase, isCombatMeta } from '../combat-state/phase-utils'
 import type { MetaPhase } from '../combat-state/types'
 import type { CombatOutcome, CombatWinner } from '../types'
@@ -11,6 +16,8 @@ interface ExpansionResult {
   // when that ancestor finalizes. Keys are the ancestors' cache keys.
   deferred: Map<string, number>
 }
+
+type Expansion = ExpansionResult | { cycleTo: string }
 
 interface EngineOptions {
   maxRounds?: number
@@ -29,6 +36,11 @@ export class CombatEngine {
   }
 
   simulate(initialState: CombatState): CombatOutcome[] {
+    const rounds = new CombatRoundCache()
+    const completed = new WeakMap<
+      ResolvedSide,
+      WeakMap<ResolvedSide, ExpansionResult>
+    >()
     // Cache: a node's result is `(outcomes, deferred)` where `deferred[k]`
     // is probability mass that flows back to ancestor key `k` via cycles.
     // The result is ONLY valid when all `deferred` keys are still in flight
@@ -126,14 +138,11 @@ export class CombatEngine {
       state: CombatState,
       round: number,
       incomingMeta: MetaPhase,
-    ): ExpansionResult | { cycleTo: string } => {
+    ): Expansion => {
       let currentMeta = incomingMeta
       let cacheKey: string | null = null
 
-      const enterCombatRound = ():
-        | ExpansionResult
-        | { cycleTo: string }
-        | 'enter' => {
+      const enterCombatRound = (): Expansion | 'enter' => {
         round++
         const roundFlag = round <= 1 ? '1' : 'N'
         const key = `${roundFlag}|${state.getHash()}`
@@ -177,9 +186,7 @@ export class CombatEngine {
         return 'enter'
       }
 
-      const finalize = (
-        result: ExpansionResult | { cycleTo: string },
-      ): ExpansionResult | { cycleTo: string } => {
+      const finalize = (result: Expansion): Expansion => {
         if (cacheKey !== null) {
           // Self-absorb deferred mass routed back to this very node.
           // Equivalent to expanding the geometric self-loop at this level.
@@ -254,29 +261,30 @@ export class CombatEngine {
           if (state.pendingSteps.length === 0) continue
         }
 
-        const outcomes = state.advance()
+        // At the safety cutoff the scheduler can stop partway through a
+        // script. Keep its ordinary step boundaries in that final round.
+        const outcomes =
+          round >= this.maxRounds ? state.advance() : state.advance(rounds)
 
-        nodes += outcomes.length
-        if (outcomes.length === 1 && outcomes[0].state === state) {
-          continue
+        if (Array.isArray(outcomes)) {
+          nodes += outcomes.length
+          if (outcomes.length === 1 && outcomes[0].state === state) continue
         }
 
         const merged: OutcomeRecord = new Map()
         const deferred = new Map<string, number>()
 
-        for (const child of outcomes) {
-          const r = expandNode(child.state, round, currentMeta)
-
+        const merge = (r: Expansion, probability: number) => {
           if ('cycleTo' in r) {
             deferred.set(
               r.cycleTo,
-              (deferred.get(r.cycleTo) ?? 0) + child.probability,
+              (deferred.get(r.cycleTo) ?? 0) + probability,
             )
-            continue
+            return
           }
 
           for (const [key, o] of r.outcomes) {
-            const adjustedProb = o.probability * child.probability
+            const adjustedProb = o.probability * probability
             const existing = merged.get(key)
             if (existing) {
               existing.probability += adjustedProb
@@ -292,7 +300,41 @@ export class CombatEngine {
           }
 
           for (const [k, p] of r.deferred) {
-            deferred.set(k, (deferred.get(k) ?? 0) + p * child.probability)
+            deferred.set(k, (deferred.get(k) ?? 0) + p * probability)
+          }
+        }
+
+        if (Array.isArray(outcomes)) {
+          for (const child of outcomes)
+            merge(
+              expandNode(child.state, round, currentMeta),
+              child.probability,
+            )
+        } else {
+          // Cross the resolved sides in the same order as the dice kernel:
+          // the attacker's roll (hits on the defender) is the outer loop.
+          for (const d of outcomes.defender) {
+            let row = completed.get(d.side)
+            if (!row) completed.set(d.side, (row = new WeakMap()))
+            for (const a of outcomes.attacker) {
+              const probability = d.probability * a.probability
+              if (probability === 0) continue
+              nodes++
+              let child: Expansion | undefined = row.get(a.side)
+              if (!child) {
+                const next = combineSides(
+                  state,
+                  outcomes,
+                  a.side,
+                  d.side,
+                  currentMeta,
+                )
+                child = expandNode(next, round, currentMeta)
+                if ('outcomes' in child && child.deferred.size === 0)
+                  row.set(a.side, child)
+              }
+              merge(child, probability)
+            }
           }
         }
 

@@ -525,6 +525,22 @@ a check there too.
   `ensureOwnInvokes(side)` before inserting or sorting. Replacing an array
   in `_allInvokes` leaves the opposite side shared.
 
+- **Vite infers independent hit assignment.** `CombatRoundCache` can resolve
+  a normal combat round once per side and incoming hit count. The build
+  plugin checks the guard, effect and local helpers in static invokes.
+  Keep `vite-plugins/analyze-invoke.ts` within the operations supported by
+  `independent-hits.ts`. Use the same plugin in the app, simulation worker,
+  Vitest and snapshots. Benchmarks load each revision's own config. Normal
+  use billing follows the side's live params and invoke index. Keep
+  cross-side effects, extra branches and changes to unit registration on
+  the full script. When destruction or round-end reactions need both
+  sides, rejoin the hit pools after `BEFORE_ASSIGN_HITS`. A canceled roll
+  resumes at the dice group with its own cache entry so opening effects
+  run only once. When adding a post-roll step, update the checks in
+  `combat-round-cache.ts` and compare against joint rolls in
+  `tests/engine/combat-round-cache.test.ts`. Preserve the attacker's roll
+  as the outer loop so probability addition and survivor order stay stable.
+
 - **Surface membership is derived from the two packed unit pools and
   `unitSurface`.** Keep location metadata for destroyed IDs because reactions
   can inspect their former surface. Commitment scans the living pools; final
@@ -549,6 +565,18 @@ a check there too.
   `0`/`1` damage flags and `@`/`#`/`&` markers right after ids, so UnitIds
   must stay at or above 0x80, and surface ids and variant keys must not
   contain `!`, `,`, `=`, `@`, `#`, `&`, `;`, `|` or `+`.
+
+- **A trigger can connect the two sides even when its handler only touches
+  its own units.** The build collects literal `ctx.trigger` timings and
+  requires a positive ownership check on the sustaining unit before
+  marking a sustain reaction independent.
+  Each queued event records the side that emitted it. The dispatcher skips
+  opposing `independentHits` listeners before their guards run, even on
+  the joint script. The round cache checks local handlers recursively.
+  An unmarked listener on either side requires joint execution.
+  The decision belongs to one phase and pair of invoke indexes. Keep those
+  indexes shared after a roll so adding or removing a listener takes a
+  private copy. See `tests/engine/independent-hits.test.ts`.
 
 - **Unlimited-use repair is the only thing that makes the state graph
   cyclic.** Without it, combat state decreases monotonically (units are
