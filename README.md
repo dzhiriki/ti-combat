@@ -27,8 +27,14 @@ Requires Node.js and npm.
 npm install      # install dependencies
 npm run dev      # start the dev server with HMR
 npm run build    # type-check and build for production
+npm run analyze  # build and generate interactive bundle reports
 npm run preview  # preview the production build locally
 ```
+
+Open `bundle-analysis/app.html` to explore JavaScript module sizes before
+minification, including gzip and Brotli estimates. `bundle-analysis/worker.html`
+breaks down the inline combat worker already counted in the app. Use Vite’s
+terminal output for final minified file sizes.
 
 ## Project structure
 

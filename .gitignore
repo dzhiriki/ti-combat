@@ -5,6 +5,7 @@ npm-debug.log*
 
 node_modules
 dist
+/bundle-analysis/
 *.local
 
 # Editor directories and files

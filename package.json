@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "analyze": "node scripts/analyze.mjs",
     "lint": "oxlint . && node scripts/check-file-names.mjs",
     "lint:fix": "oxlint --fix . && node scripts/check-file-names.mjs",
     "lint:css": "stylelint \"src/**/*.css\"",
@@ -63,6 +64,7 @@
     "magic-string": "^1.4.1",
     "oxfmt": "^0.68.0",
     "oxlint": "^1.83.0",
+    "rollup-plugin-visualizer": "^7.3.0",
     "stylelint": "^17.3.0",
     "stylelint-config-standard": "^40.0.0",
     "stylelint-order": "^7.0.1",
