@@ -1,5 +1,4 @@
 import { clsx } from 'clsx'
-import { useId, useMemo } from 'react'
 
 import {
   Select,
@@ -11,7 +10,6 @@ import {
 import type { Faction, GameSystem } from '@/types'
 import { GAME_SYSTEMS } from '@/utils/get-game-data'
 import { getGameData } from '@/utils/get-game-data'
-import { namespaceSvgIds } from '@/utils/namespace-svg-ids'
 
 import styles from './faction-select.module.css'
 
@@ -28,16 +26,6 @@ const FACTION_ENTRIES_BY_SYSTEM = Object.fromEntries(
     }),
   ]),
 ) as Record<GameSystem, Array<[string, Faction]>>
-
-function FactionIcon({ icon }: { icon: string }) {
-  // Namespace internal SVG ids per instance — the faction SVGs all define
-  // clipPaths named `a`/`b`/..., and an open dropdown inlines many at once.
-  const id = useId()
-  const html = useMemo(() => namespaceSvgIds(icon, id), [icon, id])
-  return (
-    <span className={styles.icon} dangerouslySetInnerHTML={{ __html: html }} />
-  )
-}
 
 interface FactionSelectProps {
   value: string
@@ -65,7 +53,10 @@ export function FactionSelect({
           <SelectItem key={key} value={key} className={styles.item}>
             <span className={styles.itemContent}>
               {faction.icon ? (
-                <FactionIcon icon={faction.icon} />
+                <span
+                  className={styles.icon}
+                  dangerouslySetInnerHTML={{ __html: faction.icon }}
+                />
               ) : (
                 <span className={styles.iconIndent} />
               )}
