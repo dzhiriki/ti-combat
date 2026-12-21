@@ -1,4 +1,6 @@
-import type { DiceGroup } from '@/types'
+import type { DiceSpec } from '@/types'
+
+import { diceForRoll } from '../../utils/dice'
 
 interface DiceRollOutcome {
   hits: number
@@ -38,9 +40,10 @@ export function binomial(n: number, p: number): number[] {
 
 const diceDistCache = new Map<string, DiceRollOutcome[]>()
 
-export function getDiceDistribution(group: DiceGroup): DiceRollOutcome[] {
-  const [hitValue, baseDice, bonusDice = 0] = group
-  const diceCount = baseDice + bonusDice
+export function getDiceDistribution(group: DiceSpec): DiceRollOutcome[] {
+  const roll = diceForRoll(group)
+  if (!roll) return [{ hits: 0, probability: 1 }]
+  const [hitValue, diceCount] = roll
   const cacheKey = `${hitValue}:${diceCount}`
   const cached = diceDistCache.get(cacheKey)
   if (cached) return cached

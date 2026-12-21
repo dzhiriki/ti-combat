@@ -82,6 +82,38 @@ function withAbility(
 }
 
 describe('SideApi unit query scopes', () => {
+  it('hides only bonus dice without a hit value and preserves the stored stats', () => {
+    const cs = makeCombatState()
+    const side = cs.data.attacker
+    const id = 'a' as UnitId
+    side.unitType[id] = 'CRUISER'
+    side.participatingUnits = `${id}` as UnitIdList
+    side.unitStats.CRUISER = {
+      COMBAT: [6, 0, 1],
+      UNIT_ABILITIES: {
+        AFB: [undefined, 0, 1],
+        BOMBARDMENT: [6, 0, 1],
+        SUSTAIN_DAMAGE: true,
+      },
+    }
+    const { api } = withAbility(cs)
+    for (const key of [id, 'CRUISER']) {
+      const stats = api.getUnitStats(key)
+      expect(stats?.COMBAT).toEqual([6, 0, 1])
+      expect(stats?.UNIT_ABILITIES?.BOMBARDMENT).toEqual([6, 0, 1])
+      expect(stats?.UNIT_ABILITIES?.SUSTAIN_DAMAGE).toBe(true)
+      expect(stats?.UNIT_ABILITIES?.AFB).toBeUndefined()
+    }
+    expect(side.unitStats.CRUISER).toHaveProperty('UNIT_ABILITIES.AFB', [
+      undefined,
+      0,
+      1,
+    ])
+    expect(CombatSideState.collectDice(cs.data, 'attacker', 'COMBAT')).toEqual({
+      CRUISER: [[1, 6, 1]],
+    })
+  })
+
   it('separates units in the system, on the active surface, and participating', () => {
     const cs = makeCombatState()
     const cruiserId = 'a' as UnitId
@@ -494,7 +526,39 @@ describe('SideApi.pushSteps', () => {
   })
 })
 
+describe('SideApi.addDiceGroup', () => {
+  it('ignores dice without a hit value even when they carry a bonus', () => {
+    const cs = makeCombatState()
+    const group = pushDiceRollGroup(cs)
+    const { api } = withAbility(cs)
+    api.addDiceGroup([undefined, 0, 1])
+    api.addDiceGroup([6, 0, 1])
+    expect(group.modifiers).toMatchObject([
+      { type: 'ADD_DICE_GROUP', hitValue: 6, dpu: 1 },
+    ])
+  })
+})
+
 describe('AbilityContext.resolveStep', () => {
+  it('omits dice without a hit value from a custom roll', () => {
+    const cs = makeCombatState()
+    cs.pendingSteps.push({
+      kind: 'timing',
+      timing: 'AFB_STEP',
+      phase: ['SPACE_COMBAT'],
+    })
+    const { ctx } = withAbility(cs)
+    ctx.resolveStep('AFB', {
+      dice: [
+        [undefined, 0, 1],
+        [8, 3, 1],
+      ],
+    })
+    expect(cs.currentGroupData).toMatchObject({
+      customDice: { attacker: { __custom: [[1, 8, 4]] } },
+    })
+  })
+
   it('maps OWN and OPPONENT firing sides relative to the caller', () => {
     const cs = makeCombatState()
     cs.pendingSteps.push({

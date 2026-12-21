@@ -1,5 +1,6 @@
 import type { AbilityInvoke } from '@/combat'
-import type { UnitBaseType, UnitStats } from '@/types'
+import { rollableUnitStats } from '@/combat/utils/resolve-unit-stats'
+import type { DiceGroup, UnitBaseType, UnitStats } from '@/types'
 
 export type StatsInvoke = Extract<
   AbilityInvoke<unknown>,
@@ -7,12 +8,12 @@ export type StatsInvoke = Extract<
 > & {
   readonly kind: 'stats'
   readonly unitType: UnitBaseType
-  readonly stats: Readonly<UnitStats>
+  readonly stats: Readonly<UnitStats<DiceGroup>>
 }
 
 /** Apply a native stat block without consuming the ability's active uses.
- *  Keep the inputs on the invoke so copying abilities can read the printed
- *  upgrade stats rather than the unit's already-modified combat stats. */
+ *  Expose the printed rolls to copying abilities and apply the full
+ *  stat block so later changes can supply a missing hit value. */
 export function createStatsInvoke(
   unitType: UnitBaseType,
   stats: Readonly<UnitStats>,
@@ -20,7 +21,7 @@ export function createStatsInvoke(
   return {
     kind: 'stats',
     unitType,
-    stats,
+    stats: rollableUnitStats(stats),
     timing: 'PREPARE',
     system: true,
     call: ctx => {

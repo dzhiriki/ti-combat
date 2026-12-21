@@ -2,6 +2,7 @@ import type { UnitCategory } from '@/constants/units'
 import type {
   CombatSide,
   DiceGroup,
+  DiceSpec,
   SurfaceId,
   UnitAbility,
   UnitBaseType,
@@ -359,7 +360,7 @@ export interface AbilityCallContext {
    *  nothing after rollDice() executes. For empty/single-outcome rolls, the
    *  callback runs in-place on the outer ctx and rollDice returns normally. */
   rollDice(
-    dice: DiceGroup[],
+    dice: DiceSpec[],
     callback: (branchCtx: AbilityCallContext, hits: number[]) => void,
   ): never
 
@@ -395,7 +396,7 @@ export interface AbilityCallContext {
   resolveStep<M extends UnitAbilityMeta>(
     meta: M,
     overrides?: {
-      dice?: DiceGroup[]
+      dice?: DiceSpec[]
       target?: 'OWN' | 'OPPONENT'
       firing?: ('OWN' | 'OPPONENT')[]
       deferPhaseEndCheck?: boolean

@@ -2,6 +2,7 @@ import { z } from 'zod/mini'
 
 import nomadIcon from '@/assets/faction/nomad.svg?raw'
 import { type Ability, declareParam } from '@/combat'
+import { withBonusDice } from '@/combat/utils/dice'
 import { parseUnitLocator } from '@/combat/utils/parse-unit-locator'
 import { locatorWithSubtype } from '@/combat/utils/unit-locator'
 import { sustainDamage } from '@/data/main/abilities/general/sustain-damage'
@@ -65,15 +66,14 @@ export const cavalry: Ability<Params> = {
           )
           return {
             ...stats,
-            COMBAT: [
-              memoriaStats.COMBAT![0],
-              memoriaStats.COMBAT![1],
-              (memoriaStats.COMBAT![2] ?? 0) + (stats.COMBAT![2] ?? 0),
-            ],
+            COMBAT: withBonusDice(memoriaStats.COMBAT, stats.COMBAT?.[2]),
             UNIT_ABILITIES: {
               ...stats.UNIT_ABILITIES,
               SUSTAIN_DAMAGE: memoriaStats.UNIT_ABILITIES?.SUSTAIN_DAMAGE,
-              AFB: memoriaStats.UNIT_ABILITIES?.AFB,
+              AFB: withBonusDice(
+                memoriaStats.UNIT_ABILITIES?.AFB,
+                stats.UNIT_ABILITIES?.AFB?.[2],
+              ),
             },
             ABILITIES: hadSustain
               ? stats.ABILITIES

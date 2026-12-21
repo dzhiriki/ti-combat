@@ -1,8 +1,49 @@
 import { describe, expect, it } from 'vitest'
 
+import { CombatSideState, makeVariantId } from '@/combat'
+import { GALVANIZED } from '@/data/main/abilities/general/pre-galvanized'
+
 import { combatTest } from '../utils/combat-test'
 
 describe.forEachSide('PRE_GALVANIZED', () => {
+  it('stores bonus dice without granting missing combat or unit ability values', () => {
+    const t = combatTest({
+      mode: 'SPACE',
+      attacker: {
+        faction: 'ARBOREC',
+        units: { CRUISER: 1, SPACE_DOCK: 1 },
+        abilities: {
+          PRE_GALVANIZED: {
+            galvanizedUnits: [
+              ['CRUISER', 1],
+              ['SPACE_DOCK', 1],
+            ],
+          },
+        },
+      },
+      defender: { faction: 'ARBOREC', units: { FIGHTER: 1 } },
+    })
+
+    const state = t.state
+    const key = makeVariantId('SPACE_DOCK', [GALVANIZED])
+    const stored = CombatSideState.resolveUnitStats(state.attacker, key)
+    expect(stored?.COMBAT).toEqual([undefined, 0, 1])
+    expect(stored?.UNIT_ABILITIES?.AFB).toEqual([undefined, 0, 1])
+
+    const dock = CombatSideState.getUnitStats(state.attacker, key)
+    expect(dock).toBeDefined()
+    expect(dock?.COMBAT).toBeUndefined()
+    expect(dock?.UNIT_ABILITIES?.SPACE_CANNON).toBeUndefined()
+    expect(dock?.UNIT_ABILITIES?.BOMBARDMENT).toBeUndefined()
+    expect(dock?.UNIT_ABILITIES?.AFB).toBeUndefined()
+    for (const source of ['SPACE_CANNON', 'BOMBARDMENT', 'AFB'] as const) {
+      expect(CombatSideState.collectDice(state, 'attacker', source)).toEqual({})
+    }
+    expect(CombatSideState.collectDice(state, 'attacker', 'COMBAT')).toEqual({
+      CRUISER: [[1, 7, 2]],
+    })
+  })
+
   it('moves configured units into the Galvanized variant', () => {
     const t = combatTest({
       mode: 'SPACE',

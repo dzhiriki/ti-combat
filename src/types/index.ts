@@ -1,5 +1,5 @@
 export type { CombatSide } from './combat-side'
-export type { DiceGroup } from './die'
+export type { DiceGroup, DiceSpec } from './die'
 export type {
   Faction,
   FactionAbilities,

@@ -64,6 +64,18 @@ describe('getDiceOutcomes', () => {
     expect(sum).toBeCloseTo(1.0)
   })
 
+  it('skips bonus dice without a hit value and preserves group positions', () => {
+    expect(
+      getDiceOutcomes([
+        [undefined, 0, 1],
+        [6, 1],
+      ]),
+    ).toEqual([
+      { hits: [0, 0], probability: 0.5 },
+      { hits: [0, 1], probability: 0.5 },
+    ])
+  })
+
   it('treats zero-count groups as deterministic zero hits', () => {
     const outcomes = getDiceOutcomes([
       [9, 0],

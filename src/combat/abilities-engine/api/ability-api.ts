@@ -1,7 +1,7 @@
 import { type UnitCategory, UNIT_LIMITS } from '@/constants/units'
 import type {
   CombatSide,
-  DiceGroup,
+  DiceSpec,
   SurfaceId,
   UnitAbility,
   UnitBaseType,
@@ -48,6 +48,7 @@ import type {
 import { getDiceOutcomes } from '../../dice-math/utils/get-dice-outcomes'
 import type { Logger } from '../../logger'
 import { canonicalizeUnitState } from '../../utils/canonicalize-unit-state'
+import { diceForRoll } from '../../utils/dice'
 import { parseUnitLocator } from '../../utils/parse-unit-locator'
 import {
   isNativeCategory,
@@ -979,10 +980,10 @@ export class SideApi {
    *  Only valid during BEFORE_DICE_ROLL / BEFORE_UNIT_ABILITY_ROLL. The
    *  `diceGroup` is `[hitValue, baseDice, bonusDice?]`; the resulting entry
    *  uses `baseDice + bonusDice` as `dicePerUnit`. */
-  addDiceGroup(diceGroup: DiceGroup): void {
-    const [hitValue, baseDice, bonusDice = 0] = diceGroup
-    const dpu = baseDice + bonusDice
-    if (dpu <= 0) return
+  addDiceGroup(diceGroup: DiceSpec): void {
+    const roll = diceForRoll(diceGroup)
+    if (!roll) return
+    const [hitValue, dpu] = roll
     pushModifier(this._ctx, this._side, list => ({
       type: 'ADD_DICE_GROUP',
       slotId: list.length,
@@ -1419,7 +1420,7 @@ export class AbilityContext {
    *  For multi-outcome rolls, throws AbilityBranchInterrupt — the ability
    *  engine's tryResolveOne catches it and handles per-branch post-processing. */
   rollDice(
-    dice: DiceGroup[],
+    dice: DiceSpec[],
     callback: (branchCtx: AbilityContext, hits: number[]) => void,
   ): never {
     const outcomes = getDiceOutcomes(dice)
@@ -1521,7 +1522,7 @@ export class AbilityContext {
   resolveStep<M extends UnitAbilityMeta>(
     meta: M,
     overrides?: {
-      dice?: DiceGroup[]
+      dice?: DiceSpec[]
       target?: 'OWN' | 'OPPONENT'
       firing?: ('OWN' | 'OPPONENT')[]
       deferPhaseEndCheck?: boolean
@@ -1642,20 +1643,19 @@ function arraysEqual<T>(a: T[] | undefined, b: T[] | undefined): boolean {
   return true
 }
 
-/** Convert user-provided `DiceGroup[]` (used by `ctx.resolveStep` for
+/** Convert user-provided `DiceSpec[]` (used by `ctx.resolveStep` for
  *  ability dice overrides) into a `SideDiceCollection`. All groups land
  *  under the synthetic `__custom` variant key; entries collapse on
  *  identical `(hitValue, dpu)` pairs. */
 function diceGroupsToCollection(
-  groups: DiceGroup[] | undefined,
+  groups: DiceSpec[] | undefined,
 ): SideDiceCollection {
   if (!groups || groups.length === 0) return {}
   const list: [number, number, number][] = []
   for (const group of groups) {
-    const [hitValue, count] = group
-    const bonus = group.length === 3 ? group[2] : 0
-    const dpu = count + bonus
-    if (dpu <= 0) continue
+    const roll = diceForRoll(group)
+    if (!roll) continue
+    const [hitValue, dpu] = roll
     const existing = list.find(e => e[1] === hitValue && e[2] === dpu)
     if (existing) existing[0] += 1
     else list.push([1, hitValue, dpu])

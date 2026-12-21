@@ -6,10 +6,17 @@ import {
   type DeclaredSubtype,
   declareParam,
 } from '@/combat'
+import { addBonusDie } from '@/combat/utils/dice'
 import { parseUnitLocator } from '@/combat/utils/parse-unit-locator'
 import { UNIT_TYPES } from '@/constants/units'
-import type { SurfaceId, UnitLocator } from '@/types'
-import type { UnitId, UnitList, UnitStats, UnitVariantId } from '@/types'
+import type {
+  SurfaceId,
+  UnitId,
+  UnitList,
+  UnitLocator,
+  UnitStats,
+  UnitVariantId,
+} from '@/types'
 import { UnitListNumberSchema } from '@/types'
 
 type Params = {
@@ -117,24 +124,18 @@ function isGalvanized(ctx: AbilityCallContext, id: UnitId): boolean {
   return !!key && parseUnitLocator(key).subtypes.includes(GALVANIZED)
 }
 
-const bumpDice = <T extends [number, number] | [number, number, number]>(
-  dice: T | undefined,
-): T | undefined =>
-  dice === undefined ? undefined : ([dice[0], dice[1], (dice[2] ?? 0) + 1] as T)
-
 function galvanizeStats(stats: UnitStats): UnitStats {
-  const combat = stats.COMBAT ? bumpDice(stats.COMBAT) : stats.COMBAT
   const abilities = stats.UNIT_ABILITIES
-  const nextAbilities = abilities
-    ? {
-        ...abilities,
-        BOMBARDMENT: bumpDice(abilities.BOMBARDMENT),
-        AFB: bumpDice(abilities.AFB),
-        SPACE_CANNON: bumpDice(abilities.SPACE_CANNON),
-      }
-    : abilities
-
-  return { ...stats, COMBAT: combat, UNIT_ABILITIES: nextAbilities }
+  return {
+    ...stats,
+    COMBAT: addBonusDie(stats.COMBAT),
+    UNIT_ABILITIES: {
+      ...abilities,
+      BOMBARDMENT: addBonusDie(abilities?.BOMBARDMENT),
+      AFB: addBonusDie(abilities?.AFB),
+      SPACE_CANNON: addBonusDie(abilities?.SPACE_CANNON),
+    },
+  }
 }
 
 /** Galvanize the given unit — moves it to the Galvanized subtype with +1 bonus

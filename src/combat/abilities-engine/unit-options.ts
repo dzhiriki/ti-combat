@@ -21,7 +21,6 @@ import type {
   SideStateData,
 } from '../combat-state/types'
 import { parseUnitLocator } from '../utils/parse-unit-locator'
-import { resolveUnitStats } from '../utils/resolve-unit-stats'
 import {
   expandWithSubtypes,
   sortBaseTypes,
@@ -308,7 +307,7 @@ function planetOptions(
         isUnitCategory(model, id, category, phase),
       )) &&
     (!split.unitAbility ||
-      !!resolveUnitStats(model.unitStats, type)?.UNIT_ABILITIES?.[
+      !!CombatSideState.getUnitStats(model, type)?.UNIT_ABILITIES?.[
         split.unitAbility
       ])
   const counts = new Map<UnitType, number>()

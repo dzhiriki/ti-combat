@@ -3,6 +3,7 @@ import type { UnitBaseType, UnitStats, UnitType, UnitVariantId } from '@/types'
 
 import type { DeclaredSubtype, SyncSortSpec } from '../abilities-engine/types'
 import type { SideStateData } from '../combat-state/types'
+import { diceForRoll } from './dice'
 import { parseUnitLocator } from './parse-unit-locator'
 import { resolveUnitStats } from './resolve-unit-stats'
 import { makeVariantId } from './unit-variant'
@@ -31,9 +32,10 @@ export function sortBaseTypes(
 
 /** Expected hits of one combat roll. */
 function combatStrength(stats: UnitStats | undefined): number {
-  if (!stats?.COMBAT) return 0
-  const [hit, dice, bonus = 0] = stats.COMBAT
-  return (dice + bonus) * Math.min(1, Math.max(0, (11 - hit) / 10))
+  const roll = diceForRoll(stats?.COMBAT)
+  if (!roll) return 0
+  const [hit, count] = roll
+  return count * Math.min(1, Math.max(0, (11 - hit) / 10))
 }
 
 /** A variant's stats: from the side's stats, or built from its base stats

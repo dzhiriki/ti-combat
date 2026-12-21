@@ -1,7 +1,7 @@
 import type { Ability, MetaPhase } from '@/combat'
 import type { UnitCategory } from '@/constants/units'
 
-import type { DiceGroup } from './die'
+import type { DiceSpec } from './die'
 import type { Lazy } from './faction'
 import type { SurfaceType } from './surface'
 
@@ -28,11 +28,11 @@ export type SurfaceUnitKey = string & { readonly __brand: 'SurfaceUnitKey' }
 export type UnitLocator = UnitType | SurfaceUnitKey
 
 // Unit abilities
-interface UnitAbilities {
+interface UnitAbilities<Dice extends DiceSpec = DiceSpec> {
   SUSTAIN_DAMAGE?: boolean
-  BOMBARDMENT?: DiceGroup
-  AFB?: DiceGroup
-  SPACE_CANNON?: DiceGroup
+  BOMBARDMENT?: Dice
+  AFB?: Dice
+  SPACE_CANNON?: Dice
   PLANETARY_SHIELD?: boolean
   PRODUCTION?: number
   DEPLOY?: Ability
@@ -49,7 +49,7 @@ export interface PhaseCategory {
 
 export type CategoryEntry = UnitCategory | PhaseCategory
 
-export interface UnitStats {
+export interface UnitStats<Dice extends DiceSpec = DiceSpec> {
   /** Native categories inherited by every new instance. Omission uses the
    *  base unit type's categories. Temporary grants are stored per UnitId. */
   CATEGORIES?: readonly CategoryEntry[]
@@ -57,7 +57,7 @@ export interface UnitStats {
   NAME?: string
   DESCRIPTION?: string
   COST?: number | null
-  COMBAT?: DiceGroup | null
+  COMBAT?: Dice | null
   MOVE?: number | null
   CAPACITY?: number | null
   CAPACITY_COST?: number | null
@@ -72,7 +72,7 @@ export interface UnitStats {
    *  either surface, and structures on planets. */
   ALLOWED_SURFACES?: readonly SurfaceType[]
   DIRECT_HIT_IMMUNE?: boolean
-  UNIT_ABILITIES?: UnitAbilities
+  UNIT_ABILITIES?: UnitAbilities<Dice>
   ABILITIES?: readonly Ability[]
 }
 

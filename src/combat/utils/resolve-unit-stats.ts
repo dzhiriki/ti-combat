@@ -1,8 +1,37 @@
-import type { UnitStats, UnitType } from '@/types'
+import type { DiceGroup, UnitStats, UnitType } from '@/types'
 
 import type { SideStateData } from '../combat-state/types'
+import { diceWithValue } from './dice'
 import { parseUnitLocator } from './parse-unit-locator'
 import { makeVariantId } from './unit-variant'
+
+/** Filter only after all subtype factories have seen the stored bonuses.
+ *  Most units already have usable stats, so share them unchanged. */
+export function rollableUnitStats(stats: UnitStats): UnitStats<DiceGroup> {
+  const abilities = stats.UNIT_ABILITIES
+  const combat = stats.COMBAT && diceWithValue(stats.COMBAT)
+  const barrage = diceWithValue(abilities?.AFB)
+  const bombardment = diceWithValue(abilities?.BOMBARDMENT)
+  const cannon = diceWithValue(abilities?.SPACE_CANNON)
+  if (
+    combat === stats.COMBAT &&
+    barrage === abilities?.AFB &&
+    bombardment === abilities?.BOMBARDMENT &&
+    cannon === abilities?.SPACE_CANNON
+  )
+    return stats as UnitStats<DiceGroup>
+
+  return {
+    ...stats,
+    COMBAT: combat,
+    UNIT_ABILITIES: abilities && {
+      ...abilities,
+      AFB: barrage,
+      BOMBARDMENT: bombardment,
+      SPACE_CANNON: cannon,
+    },
+  }
+}
 
 /**
  * Resolve a unitStats entry to concrete UnitStats.

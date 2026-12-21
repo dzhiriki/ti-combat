@@ -7,6 +7,7 @@ import {
 } from '@/constants/units'
 import type {
   CombatSide,
+  DiceGroup,
   SurfaceId,
   UnitAbility,
   UnitBaseType,
@@ -44,8 +45,12 @@ import type {
   SideDiceCollection,
 } from '../dice-math/types'
 import { canonicalizeUnitState } from '../utils/canonicalize-unit-state'
+import { diceForRoll } from '../utils/dice'
 import { parseUnitLocator } from '../utils/parse-unit-locator'
-import { resolveUnitStats } from '../utils/resolve-unit-stats'
+import {
+  resolveUnitStats,
+  rollableUnitStats,
+} from '../utils/resolve-unit-stats'
 import {
   isNativeCategory,
   isUnitCategory,
@@ -969,24 +974,23 @@ export class CombatSideState {
     return resolveUnitStats(s.unitStats, key)
   }
 
-  /** Get unit stats by variant key or UnitId */
+  /** Get stats by variant key or UnitId, exposing only rolls with a hit value. */
   static getUnitStats(
     s: SideStateData,
     unitTypeOrId: string | UnitId,
-  ): UnitStats | undefined {
+  ): UnitStats<DiceGroup> | undefined {
     // UnitId is a single-char packed token; any longer string is a variant key.
-    if (unitTypeOrId.length > 1) {
-      const stats = resolveUnitStats(s.unitStats, unitTypeOrId as UnitType)
-      if (stats) return stats
-      const { baseType: type } = parseUnitLocator(unitTypeOrId as UnitType)
-      if (type !== unitTypeOrId) {
-        return resolveUnitStats(s.unitStats, type)
-      }
-      return undefined
-    }
-    const key = CombatSideState.findVariantKey(s, unitTypeOrId as UnitId)
+    const key =
+      unitTypeOrId.length > 1
+        ? (unitTypeOrId as UnitType)
+        : CombatSideState.findVariantKey(s, unitTypeOrId as UnitId)
     if (!key) return undefined
-    return resolveUnitStats(s.unitStats, key)
+    let stats = resolveUnitStats(s.unitStats, key)
+    if (!stats && unitTypeOrId.length > 1) {
+      const { baseType } = parseUnitLocator(key)
+      if (baseType !== key) stats = resolveUnitStats(s.unitStats, baseType)
+    }
+    return stats && rollableUnitStats(stats)
   }
 
   /** Variant keys whose stats carry the ability `abilityKey` in `ABILITIES`,
@@ -1209,21 +1213,11 @@ export class CombatSideState {
         let die = variantStatsCache.get(key)
         if (die === undefined) {
           const stats = resolveUnitStats(s.unitStats, key)
-          const dieData =
+          die = diceForRoll(
             source === 'COMBAT'
               ? stats?.COMBAT
-              : stats?.UNIT_ABILITIES?.[source]
-          if (!dieData) {
-            variantStatsCache.set(key, null)
-            continue
-          }
-          const [hitValue, dicePerUnit, bonusDice = 0] = dieData
-          const totalDpu = dicePerUnit + bonusDice
-          if (totalDpu <= 0) {
-            variantStatsCache.set(key, null)
-            continue
-          }
-          die = [hitValue, totalDpu]
+              : stats?.UNIT_ABILITIES?.[source],
+          )
           variantStatsCache.set(key, die)
         }
         if (die === null) continue

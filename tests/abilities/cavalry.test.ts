@@ -1,8 +1,51 @@
 import { describe, expect, it } from 'vitest'
 
+import { CombatSideState } from '@/combat'
+import { createStatsInvoke } from '@/utils/create-stats-invoke'
+
 import { combatTest } from '../utils/combat-test'
 
 describe.forEachSide('CAVALRY', () => {
+  it('supplies the barrage value and base dice while keeping any stored bonus', () => {
+    const t = combatTest({
+      mode: 'SPACE',
+      attacker: {
+        faction: 'ARBOREC',
+        units: { CRUISER: 1 },
+        abilities: {
+          TEST_BONUS_DICE: true,
+          CAVALRY: { isEnabled: true, unitType: 'CRUISER' },
+        },
+      },
+      defender: { faction: 'ARBOREC', units: { FIGHTER: 1 } },
+      customAbilities: [
+        {
+          key: 'TEST_BONUS_DICE',
+          name: 'Bonus dice',
+          params: { isEnabled: false, uses: Infinity },
+          invoke: [
+            createStatsInvoke('CRUISER', {
+              COMBAT: [undefined, 0, 1],
+              UNIT_ABILITIES: { AFB: [undefined, 0, 2] },
+            }),
+          ],
+        },
+      ],
+    })
+
+    const before = CombatSideState.getUnitStats(t.state.attacker, 'CRUISER')
+    expect(before?.COMBAT).toBeUndefined()
+    expect(before?.UNIT_ABILITIES?.AFB).toBeUndefined()
+    expect(CombatSideState.collectDice(t.state, 'attacker', 'COMBAT')).toEqual(
+      {},
+    )
+
+    t.advanceToTiming('ANNOUNCE_RETREAT_STEP')
+    expect(t.dicePool().attacker).toContainDice('CRUISER', [8, 5])
+    t.advanceRound()
+    expect(t.dicePool().attacker).toContainDice('CRUISER', [7, 3])
+  })
+
   it('grants Nomad flagship combat stats to chosen ship', () => {
     const t = combatTest({
       mode: 'SPACE',

@@ -1,4 +1,4 @@
-import type { DiceGroup } from '@/types'
+import type { DiceSpec } from '@/types'
 
 import { getDiceDistribution } from './get-dice-distribution'
 
@@ -14,7 +14,7 @@ export interface DiceOutcome {
  * groups (Cartesian product of per-group distributions). Preserves per-group
  * hit counts so abilities can distinguish which group produced hits.
  */
-export function getDiceOutcomes(diceGroups: DiceGroup[]): DiceOutcome[] {
+export function getDiceOutcomes(diceGroups: DiceSpec[]): DiceOutcome[] {
   if (diceGroups.length === 0) return [{ hits: [], probability: 1 }]
 
   let outcomes: DiceOutcome[] = [{ hits: [], probability: 1 }]

@@ -67,6 +67,14 @@ describe.forEachSide('createStatsInvoke', () => {
     expect(isStatsInvoke({ timing: 'PREPARE', call: () => {} })).toBe(false)
   })
 
+  it('does not advertise a bonus without a hit value as a printed ability', () => {
+    const upgrade = createStatsInvoke('CRUISER', {
+      UNIT_ABILITIES: { AFB: [undefined, 0, 1], BOMBARDMENT: [6, 0, 1] },
+    })
+    expect(upgrade.stats.UNIT_ABILITIES?.AFB).toBeUndefined()
+    expect(upgrade.stats.UNIT_ABILITIES?.BOMBARDMENT).toEqual([6, 0, 1])
+  })
+
   it('creates distinct invokes even when cards share a stat block', () => {
     expect(createStatsInvoke('DREADNOUGHT', stats)).not.toBe(
       createStatsInvoke('DREADNOUGHT', stats),
