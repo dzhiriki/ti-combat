@@ -1,4 +1,6 @@
 import * as Slider from '@radix-ui/react-slider'
+import type { ComponentProps } from 'preact'
+import { useEffect, useRef } from 'preact/hooks'
 
 import styles from './split-slider.module.css'
 
@@ -28,6 +30,19 @@ export function moveThumbs(
     return Math.min(Math.max(bound, low), high)
   })
   return [...clamped, total].map((bound, i) => bound - (clamped[i - 1] ?? 0))
+}
+
+// Radix registers thumbs in effects but memoizes their indices on ref attach.
+// Publish all thumb refs in the same effect flush so Preact doesn't compute
+// indices against an empty or partially registered collection.
+function Thumb({ ref, ...props }: ComponentProps<'span'>) {
+  const element = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (typeof ref !== 'function') return
+    const cleanup = ref(element.current)
+    return cleanup ?? (() => ref(null))
+  }, [ref])
+  return <span {...props} ref={typeof ref === 'function' ? element : ref} />
 }
 
 /** Divides a fixed total between ordered segments: each thumb is the border
@@ -72,11 +87,12 @@ export function SplitSlider({ segments, onChange, label }: SplitSliderProps) {
           ))}
         </Slider.Track>
         {bounds.map((_, i) => (
-          <Slider.Thumb
-            key={segments[i].label}
-            className={styles.thumb}
-            aria-label={`${segments[i].label} / ${segments[i + 1].label}`}
-          />
+          <Slider.Thumb key={segments[i].label} asChild>
+            <Thumb
+              className={styles.thumb}
+              aria-label={`${segments[i].label} / ${segments[i + 1].label}`}
+            />
+          </Slider.Thumb>
         ))}
       </Slider.Root>
       <div className={styles.legend}>

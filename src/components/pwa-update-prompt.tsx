@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useRegisterSW } from 'virtual:pwa-register/react'
+import { useEffect, useState } from 'preact/hooks'
+import { useRegisterSW } from 'virtual:pwa-register/preact'
 
 import { useToast } from '@/components/toast'
 

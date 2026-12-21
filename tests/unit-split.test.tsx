@@ -1,12 +1,15 @@
+// @vitest-environment happy-dom
+import { render } from 'preact'
+import { act } from 'preact/test-utils'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { makeUnitLocator } from '@/combat'
 import {
   splitGroups,
   UnitSplit,
 } from '@/components/abilities-panel/components/unit-split'
-import { moveThumbs } from '@/components/ui/split-slider'
+import { moveThumbs, SplitSlider } from '@/components/ui/split-slider'
 import { SPACE_SURFACE_ID } from '@/types'
 
 import { PLANET_1, PLANET_2 } from './utils/surface-units'
@@ -52,6 +55,40 @@ describe('unit split control', () => {
     ])
       expect(html).toMatch(new RegExp(`>${label}<.*?>${count}<`))
     expect(html).not.toContain('MECH')
+  })
+
+  it('registers distinct thumb positions after mounting', async ({
+    onTestFinished,
+  }) => {
+    const root = document.body.appendChild(document.createElement('div'))
+    onTestFinished(() => {
+      render(null, root)
+      root.remove()
+    })
+    const onChange = vi.fn()
+    await act(() => {
+      render(
+        <SplitSlider
+          segments={[
+            { label: 'Planet 1', value: 3 },
+            { label: 'Planet 2', value: 1 },
+            { label: 'Space', value: 2 },
+          ]}
+          onChange={onChange}
+        />,
+        root,
+      )
+    })
+
+    const thumbs = Array.from(
+      root.querySelectorAll<HTMLElement>('[role="slider"]'),
+    )
+    expect(thumbs.map(t => t.getAttribute('aria-valuenow'))).toEqual(['3', '4'])
+    thumbs[1].focus()
+    thumbs[1].dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    )
+    expect(onChange).toHaveBeenCalledWith([3, 2, 1])
   })
 
   it('stops a thumb where a segment would exceed its max', () => {

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Twilight Imperium battle simulator built with React, TypeScript, and Vite.
+This is a Twilight Imperium battle simulator built with Preact, TypeScript, and Vite.
 
 ## Development Commands
 
@@ -45,9 +45,9 @@ npm run bench
 
 ## Tech Stack
 
-- **React 19.2**: Latest React with Fast Refresh support
+- **Preact 11**: React APIs via `preact/compat` for Radix UI and dnd-kit
 - **TypeScript 7**: Native compiler with strict mode enabled
-- **Vite 8**: Build tool with Fast Refresh via @vitejs/plugin-react
+- **Vite 8**: Build tool with HMR via @preact/preset-vite
 - **Lightning CSS**: Native CSS transformation and CSS Modules
 - **Oxlint**: Native JavaScript and TypeScript linting
 - **Oxfmt**: High-performance formatting and import sorting
@@ -63,10 +63,9 @@ npm run bench
 
 ### Vite
 
-- React plugin configured with @vitejs/plugin-react
+- `@preact/preset-vite` configures JSX and React aliases. Keep the matching npm aliases for dependencies loaded directly by Node in Vitest.
 - Bundled dev mode is enabled for the app and disabled for Vitest
 - Lightning CSS handles CSS transformation and CSS Modules
-- React Compiler is not enabled
 
 ### Oxlint
 

@@ -88,7 +88,8 @@ describe('planet uses control', () => {
 
     const inputs = [...html.matchAll(/<input[^>]*>/g)].map(m => m[0])
     expect(inputs).toHaveLength(2)
-    expect(inputs[0]).toContain('value=""')
+    // Both a bare value attribute and value="" represent an empty field.
+    expect(inputs[0]).toMatch(/\svalue(?:="")?(?=[\s/>])/)
     expect(inputs[0]).toContain('placeholder="∞"')
     expect(inputs[1]).toContain('value="1"')
     for (const input of inputs) {

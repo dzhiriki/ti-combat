@@ -5,14 +5,14 @@ space or ground combat, toggle the factions, units, technologies and abilities
 involved, and get the exact probability of every outcome — win, loss, tie, and
 the distribution of surviving units.
 
-Built with React 19 and TypeScript, the simulation runs entirely in your
-browser inside a web worker.
+The UI uses Preact and TypeScript. Simulations run entirely in your browser
+inside a web worker.
 
 ## Tech stack
 
-- **React 19.2** with the React Compiler enabled
-- **TypeScript 5.9** (strict)
-- **Vite 7** for dev/build, **Vitest** for tests
+- **Preact 11** with `preact/compat` for React components and libraries
+- **TypeScript 7** (strict)
+- **Vite 8** for dev/build, **Vitest** for tests
 - **CSS Modules** with design tokens; **Radix UI** primitives; **dnd-kit** for
   drag-and-drop
 - **Zod** for schema validation, **Remeda** for data utilities
@@ -47,7 +47,7 @@ src/
     combat-state/       combat state model
     dice-math/          exact dice probability kernel
     combat.worker.ts    runs the engine off the main thread
-  components/       React UI (simulator, panels, dialogs, ui primitives)
+  components/       Preact UI (simulator, panels, dialogs, ui primitives)
   data/            faction definitions, base units, ability data
   types/           shared type definitions
 functions/         Cloudflare Pages Functions (URL shortener)

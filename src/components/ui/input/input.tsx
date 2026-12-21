@@ -52,8 +52,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     return Math.min(upper, Math.max(lower, n))
   }
 
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>): void {
-    const raw = e.target.valueAsNumber
+  function handleInput(e: React.FormEvent<HTMLInputElement>): void {
+    const raw = e.currentTarget.valueAsNumber
     if (isNaN(raw) && emptyValue !== undefined) {
       onChange(emptyValue)
       return
@@ -63,7 +63,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   }
 
   function handleFocus(e: React.FocusEvent<HTMLInputElement>): void {
-    e.target.select()
+    e.currentTarget.select()
   }
 
   if (!steppers) {
@@ -81,7 +81,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         max={max}
         step={step}
         disabled={disabled}
-        onChange={handleChange}
+        onInput={handleInput}
         onFocus={handleFocus}
         onClick={onClick}
         onPointerDown={onPointerDown}
@@ -103,7 +103,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       max={max}
       step={step}
       disabled={disabled}
-      onChange={handleChange}
+      onInput={handleInput}
       onFocus={handleFocus}
       onClick={onClick}
       onPointerDown={onPointerDown}

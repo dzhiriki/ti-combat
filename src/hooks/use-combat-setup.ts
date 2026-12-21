@@ -9,7 +9,7 @@ export function useCombatSetup(
   initialEditorMode: UnitEditorMode = 'SIMPLIFIED',
 ) {
   const [setup] = useState(() => new CombatSetup(initialEditorMode))
-  const [, forceRender] = useReducer((x: number) => x + 1, 0)
+  const [, forceRender] = useReducer<number, void>(x => x + 1, 0)
 
   const actions = useMemo(() => {
     /** Run a setup mutation, then re-render. */

@@ -247,7 +247,7 @@ export function CombatSimulator({
               className={styles.searchInput}
               placeholder="Search abilities..."
               value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
+              onInput={e => setSearchQuery(e.currentTarget.value)}
               onKeyDown={e => {
                 if (e.key === 'Escape') closeSearch(side)
               }}
