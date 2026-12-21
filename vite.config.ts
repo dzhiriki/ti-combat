@@ -2,11 +2,11 @@
 import { execSync } from 'child_process'
 import path from 'path'
 
-import preact from '@preact/preset-vite'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 import { combatPlugins } from './vite-plugins/combat.config.ts'
+import { preactWithSourceMaps } from './vite-plugins/preact.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -28,7 +28,7 @@ export default defineConfig({
         )
       },
     },
-    preact(),
+    preactWithSourceMaps(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,

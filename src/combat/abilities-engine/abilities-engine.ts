@@ -1187,6 +1187,7 @@ export class AbilitiesEngine {
     return 'skipped'
   }
 
+  // oxlint-disable-next-line no-unused-private-class-members -- called on the instance in both static factories
   private buildInvokes(): void {
     const collections: InvokeCollections = {
       attacker: createSideInvokes(),

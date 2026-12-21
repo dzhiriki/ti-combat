@@ -405,6 +405,7 @@ export class CombatState {
   /** Apply any deferred state-canonicalization marks set by
    *  `modifyUnitState`. Runs once per side, just before hits resolve.
    *  Coalesces N marks per phase into at most one canonicalize pass. */
+  // oxlint-disable-next-line no-unused-private-class-members -- queued via CombatState.prototype
   private _flushPendingCanonicalize(): void {
     const d = this.data
     const a = d.attacker._needsCanonicalize
@@ -688,6 +689,7 @@ export class CombatState {
 
   /** Multi-planet Space Cannon Defense: fire from `planet` at the ground
    *  forces committed there; a planet without them gets no roll. */
+  // oxlint-disable-next-line no-unused-private-class-members -- queued via CombatState.prototype
   private _spaceCannonDefenseOn(phase: MetaPhase[], planet: unknown): void {
     this._activatePlanet(planet as SurfaceId)
     if (!CombatSideState.hasParticipatingUnits(this.data.attacker)) return
@@ -696,6 +698,7 @@ export class CombatState {
     ])
   }
 
+  // oxlint-disable-next-line no-unused-private-class-members -- queued via CombatState.prototype
   private _activatePlanetStep(_phase: MetaPhase[], planet: unknown): void {
     this._activatePlanet(planet as SurfaceId)
   }
@@ -773,6 +776,7 @@ export class CombatState {
    *  never decides the winner or jumps to an end sequence: after round
    *  cleanup drains, the ordinary next-phase decision applies. Top-level
    *  pre-combat phases are never truncated by participant state. */
+  // oxlint-disable-next-line no-unused-private-class-members -- queued via CombatState.prototype
   private _endCombatPhaseIfSideMissing(phase: MetaPhase[]): void {
     if (this.data.winnerSide !== undefined || !inCombatPhase(phase)) return
     if (this._canStartCombatPhase()) return
@@ -799,6 +803,7 @@ export class CombatState {
    *  instead of costing every finished combat a scheduler round trip. Any
    *  other outcome (cleanup restored a participant) leaves the empty stack to
    *  the scheduler. The phase root is the scheduler's current meta. */
+  // oxlint-disable-next-line no-unused-private-class-members -- queued via CombatState.prototype
   private _loadEndScriptIfFlowExhausted(phase: MetaPhase[]): void {
     if (this.pendingSteps.length > 0 || phase.length === 0) return
     if (this.getNextPhase(phase[0]) === 'COMPLETE') this.loadEndScript(phase[0])
@@ -881,6 +886,7 @@ export class CombatState {
     return 'draw'
   }
 
+  // oxlint-disable-next-line no-unused-private-class-members -- queued via CombatState.prototype
   private _finish(): void {
     const d = this.data
     d.winnerSide = this._deriveWinner()
@@ -922,6 +928,7 @@ export class CombatState {
    *  outer pass is parked by `tryResolveOne` on return and the cascade
    *  drains before the pass resumes. When called as a script step, the
    *  group runs before the rest of the remaining script. */
+  // oxlint-disable-next-line no-unused-private-class-members -- queued via CombatState.prototype
   private _applyHitAssignmentStep(phase: MetaPhase[]): void {
     const trackDestroyed =
       !!this._logger || this._params.hasDestroyAbilities(this._invokes)

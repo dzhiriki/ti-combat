@@ -23,6 +23,7 @@ Every test file needs at minimum:
 
 ```typescript
 import { describe, expect, it } from 'vitest'
+
 import { combatTest } from '../utils/combat-test'
 ```
 

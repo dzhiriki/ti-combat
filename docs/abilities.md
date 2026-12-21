@@ -671,6 +671,7 @@ Faction abilities are registered in the faction's `index.ts`:
 ```typescript
 // src/data/main/faction/my_faction/index.ts
 import type { Faction } from '@/types'
+
 import { myAbility } from './my-ability'
 
 export const my_faction: Faction = {

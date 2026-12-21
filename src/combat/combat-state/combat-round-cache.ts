@@ -158,7 +158,9 @@ function splitUntil(state: CombatState, meta: MetaPhase): Split {
  *  opponents rolls the same dice and responds identically to a given hit
  *  count whenever its remaining abilities act only on its own units. */
 export class CombatRoundCache {
+  // oxlint-disable-next-line no-unused-private-class-members -- accessed via this[side]
   private attacker = new Map<string, SideRound>()
+  // oxlint-disable-next-line no-unused-private-class-members -- accessed via this[side]
   private defender = new Map<string, SideRound>()
   private splits = new WeakMap<
     InvokeCollections,
