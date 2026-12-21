@@ -43,6 +43,8 @@ export const clan_of_saar: Faction = {
         MOVE: 1,
         ALLOWED_SURFACES: ['SPACE'],
         CAPACITY: 4,
+        // A copied factory replaces the standard dock's fighter allowance.
+        FREE_CARGO: {},
         UNIT_ABILITIES: {
           PRODUCTION: 5,
         },

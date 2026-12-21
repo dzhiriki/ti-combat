@@ -40,6 +40,7 @@ export const vuilraith_cabal: Faction = {
     SPACE_DOCK: {
       BASE: {
         NAME: 'Dimensional Tear I',
+        FREE_CARGO: { FIGHTER: 6 },
         DESCRIPTION:
           "This system is a gravity rift; your ships do not roll for this gravity rift. Place a dimensional tear token beneath this unit as a reminder. Up to 6 fighters in this system do not count against your ships' capacity.",
         UNIT_ABILITIES: {
@@ -48,6 +49,7 @@ export const vuilraith_cabal: Faction = {
       },
       UPGRADED: {
         NAME: 'Dimensional Tear II',
+        FREE_CARGO: { FIGHTER: 12 },
         DESCRIPTION:
           "This system is a gravity rift; your ships do not roll for this gravity rift. Place a dimensional tear token beneath this unit as a reminder. Up to 12 fighters in this system do not count against your ships' capacity.",
         UNIT_ABILITIES: {

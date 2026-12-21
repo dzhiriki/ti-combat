@@ -82,6 +82,26 @@ describe.forEachSide('CAPACITY + FLEET_POOL', () => {
     expect(t.attacker.units.FIGHTER).toBeUndefined()
   })
 
+  it('excludes dock-supported Fighter II units from fleet supply', () => {
+    const t = combatTest({
+      mode: 'SPACE',
+      attacker: { faction: 'ARBOREC', units: { CRUISER: 1 } },
+      defender: {
+        faction: 'ARBOREC',
+        units: { SPACE_DOCK: 1, CRUISER: 1, FIGHTER: 4 },
+        upgrades: ['FIGHTER'],
+        abilities: {
+          CAPACITY: true,
+          FLEET_POOL: { isEnabled: true, fleetPool: 1 },
+        },
+      },
+    })
+
+    t.advanceTo('SPACE_COMBAT')
+    expect(t.defender.units.CRUISER).toHaveLength(1)
+    expect(t.defender.units.FIGHTER).toHaveLength(3)
+  })
+
   it('excess beyond capacity overflows to fleet pool', () => {
     const t = combatTest({
       mode: 'SPACE',

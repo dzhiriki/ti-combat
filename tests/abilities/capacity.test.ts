@@ -1,8 +1,61 @@
 import { describe, expect, it } from 'vitest'
 
+import { SPACE_SURFACE_ID } from '@/types'
+
 import { combatTest } from '../utils/combat-test'
+import { PLANET_1, PLANET_2, TWO_PLANET_INVASION } from '../utils/surface-units'
 
 describe.forEachSide('CAPACITY', () => {
+  it.each([
+    ['ARBOREC', false, 3],
+    ['ARBOREC', true, 3],
+    ['LAST_BASTION', false, 3],
+    ['LAST_BASTION', true, 3],
+    ['VUILRAITH_CABAL', false, 6],
+    ['VUILRAITH_CABAL', true, 12],
+    ['AVARICE_REX', false, 3],
+  ] as const)(
+    '%s space dock (upgraded %s) supports exactly %i fighters without transport',
+    (faction, upgraded, allowance) => {
+      const t = combatTest({
+        system: faction === 'AVARICE_REX' ? 'TF' : 'TI4',
+        mode: 'SPACE',
+        attacker: { faction: 'NEUTRAL', units: { CRUISER: 1 } },
+        defender: {
+          faction,
+          units: { SPACE_DOCK: 1, FIGHTER: allowance + 1, INFANTRY: 1 },
+          upgrades: upgraded ? ['SPACE_DOCK'] : [],
+          abilities: { CAPACITY: true },
+        },
+      })
+
+      t.advanceTo('SPACE_COMBAT')
+      expect(t.defender.units.FIGHTER).toHaveLength(allowance)
+      expect(t.defender.units.INFANTRY).toBeUndefined()
+    },
+  )
+
+  it('stacks docks on separate planets without spending their allowance on infantry', () => {
+    const t = combatTest({
+      mode: 'SPACE',
+      surfaces: TWO_PLANET_INVASION.surfaces,
+      attacker: { faction: 'ARBOREC', units: { CRUISER: 1 } },
+      defender: {
+        faction: 'ARBOREC',
+        units: {},
+        placements: {
+          [SPACE_SURFACE_ID]: { DREADNOUGHT: 1, FIGHTER: 7, INFANTRY: 2 },
+          [PLANET_1]: { SPACE_DOCK: 1 },
+          [PLANET_2]: { SPACE_DOCK: 1 },
+        },
+        abilities: { CAPACITY: true },
+      },
+    })
+
+    expect(t.defender.units.FIGHTER).toHaveLength(6)
+    expect(t.defender.units.INFANTRY).toHaveLength(1)
+  })
+
   it('removes all carried units when capacity ships destroyed during SCO', () => {
     const t = combatTest({
       mode: 'SPACE',

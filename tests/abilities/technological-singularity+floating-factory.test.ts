@@ -87,7 +87,7 @@ describe('TECHNOLOGICAL_SINGULARITY + FLOATING_FACTORY', () => {
     ).toBe(1)
   })
 
-  it('uses the copied factory stats and capacity in space', () => {
+  it('uses only the copied factory capacity in space without the standard dock allowance', () => {
     const state = buildCombatState({
       system: 'TI4',
       mode: 'SPACE',
@@ -95,7 +95,7 @@ describe('TECHNOLOGICAL_SINGULARITY + FLOATING_FACTORY', () => {
         faction: 'NEKRO_VIRUS',
         units: {},
         placements: {
-          [SPACE_SURFACE_ID]: { SPACE_DOCK: 1, FIGHTER: 5 },
+          [SPACE_SURFACE_ID]: { SPACE_DOCK: 1, FIGHTER: 6 },
         },
         abilities: {
           [FLOATING_FACTORY]: true,

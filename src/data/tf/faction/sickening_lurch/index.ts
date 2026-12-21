@@ -24,7 +24,7 @@ export const sickening_lurch: Faction = {
         // so the exemption ends the moment the flagship dies and the cleanup
         // enforces real capacity again.
         CAPACITY: 1,
-        FREE_CARGO: ['FIGHTER', 'INFANTRY'],
+        FREE_CARGO: { FIGHTER: Infinity, INFANTRY: Infinity },
         UNIT_ABILITIES: {
           SUSTAIN_DAMAGE: true,
           BOMBARDMENT: [7, 1],

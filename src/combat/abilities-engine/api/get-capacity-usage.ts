@@ -17,7 +17,7 @@ interface FleetEntry extends UnitCost {
 /** Both limits apply to units physically in space, including nonparticipants.
  *  Cargo without a fleet pool option gets first claim on ship capacity. */
 export function getCapacityUsage(api: SideApi, { duringCombat = false } = {}) {
-  const free = duringCombat ? undefined : collectFreeCargo(api, api.surface)
+  const free = duringCombat ? undefined : collectFreeCargo(api)
   const cargo = new Map<UnitBaseType, UnitCost>()
   const fleet: FleetEntry[] = []
   let capacity = 0
@@ -27,9 +27,10 @@ export function getCapacityUsage(api: SideApi, { duringCombat = false } = {}) {
     if (!stats) continue
     // No transport limits apply until combat ends. New ships still cost supply.
     if (duringCombat && stats.CAPACITY_COST != null) continue
-    const count = api.surface.countUnits(type, { includeVariants: true })
-    if (stats.CAPACITY_COST == null) capacity += (stats.CAPACITY ?? 0) * count
-    if (free?.has(type)) continue
+    const units = api.surface.countUnits(type, { includeVariants: true })
+    const count = Math.max(0, units - (free?.get(type) ?? 0))
+    if (stats.CAPACITY_COST == null) capacity += (stats.CAPACITY ?? 0) * units
+    if (!count) continue
     if (stats.FLEET_POOL_COST != null) {
       fleet.push({
         type,

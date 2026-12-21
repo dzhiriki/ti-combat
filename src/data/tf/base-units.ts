@@ -110,6 +110,7 @@ const tfBaseUnits: Partial<Record<UnitBaseType, UnitDefinition>> = {
       COMBAT: null,
       MOVE: null,
       CAPACITY: null,
+      FREE_CARGO: { FIGHTER: 3 },
       UNIT_ABILITIES: {},
     },
   },

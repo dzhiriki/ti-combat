@@ -61,11 +61,9 @@ export interface UnitStats<Dice extends DiceSpec = DiceSpec> {
   MOVE?: number | null
   CAPACITY?: number | null
   CAPACITY_COST?: number | null
-  /** Carried unit types that ride free of capacity while a unit with this
-   *  stat is alive on the side (A Strangled Whisper: infantry and fighters
-   *  don't count against capacity, but mechs still do). Checked against
-   *  living units, so the exemption ends when the carrier dies. */
-  FREE_CARGO?: readonly UnitBaseType[]
+  /** Units exempt from capacity per living provider in the system.
+   *  Use Infinity for an unlimited allowance. */
+  FREE_CARGO?: Readonly<Partial<Record<UnitBaseType, number>>>
   FLEET_POOL_COST?: number
   /** Surfaces on which this unit may physically exist. When omitted the
    *  default follows its base category: ships in space, ground forces on

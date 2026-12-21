@@ -1,29 +1,21 @@
 import { UNIT_TYPES } from '@/constants/units'
 import type { UnitBaseType } from '@/types'
 
-import type { SideApi, UnitQuery } from './ability-api'
+import type { SideApi } from './ability-api'
 
-/** Carried unit types exempt from capacity because a LIVING unit on the side
- *  carries them free (`UnitStats.FREE_CARGO` — A Strangled Whisper's
- *  infantry/fighters). Recomputed per enforcement pass, so the exemption
- *  ends the moment the carrier dies. Shared by the capacity and fleet-pool
- *  drivers: free cargo neither consumes capacity nor spills into the fleet
- *  pool. */
-export function collectFreeCargo(
-  api: SideApi,
-  units: UnitQuery,
-): ReadonlySet<UnitBaseType> {
-  const free = new Set<UnitBaseType>()
-  for (const baseType of UNIT_TYPES) {
-    const cargo = api.getUnitStats(baseType)?.FREE_CARGO
-    if (!cargo?.length) continue
-    if (
-      units.countUnits(baseType, {
-        includeVariants: true,
-      }) === 0
-    )
-      continue
-    for (const t of cargo) free.add(t)
+/** Allowances stack across the system, including docks on other surfaces.
+ *  Only living providers contribute, so an unlimited allowance never
+ *  multiplies Infinity by a zero count. */
+export function collectFreeCargo(api: SideApi) {
+  const free = new Map<UnitBaseType, number>()
+  for (const type of api.system.getUnitTypes()) {
+    const grants = api.getUnitStats(type)?.FREE_CARGO
+    if (!grants) continue
+    const count = api.system.countUnits(type, { includeVariants: true })
+    for (const cargo of UNIT_TYPES) {
+      const allowance = grants[cargo]
+      if (allowance) free.set(cargo, (free.get(cargo) ?? 0) + allowance * count)
+    }
   }
   return free
 }

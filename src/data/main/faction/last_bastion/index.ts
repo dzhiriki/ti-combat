@@ -55,6 +55,7 @@ export const last_bastion: Faction = {
     SPACE_DOCK: {
       BASE: {
         NAME: '4X41C Helios V1',
+        FREE_CARGO: { FIGHTER: 3 },
         DESCRIPTION:
           "This unit's Production value is equal to 2 more than the resource value of this planet. The resource value of this planet is increased by 1. Up to 3 fighters in this system do not count against your ships' capacity.",
         UNIT_ABILITIES: {},
