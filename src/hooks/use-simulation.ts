@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import type { CombatOutcome } from '@/combat'
+import CombatWorker from '@/combat/combat.worker?worker&inline'
 import type { SimulationInput } from '@/hooks/combat-setup'
 
 const DEBOUNCE_MS = 0
@@ -39,10 +40,8 @@ export function useSimulation(input: SimulationInput | null): {
 
       let worker = workerRef.current
       if (!worker) {
-        worker = new Worker(
-          new URL('../combat/combat.worker.ts', import.meta.url),
-          { type: 'module' },
-        )
+        // Keep the worker available offline even before precaching finishes.
+        worker = new CombatWorker()
         worker.onmessage = (e: MessageEvent<CombatOutcome[]>) => {
           console.timeEnd('useSimulation')
           const forInput = pendingInputRef.current

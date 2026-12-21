@@ -2,6 +2,7 @@ import { clsx } from 'clsx'
 import { useEffect } from 'react'
 
 import { CombatSimulator } from '@/components/combat-simulator'
+import { PwaUpdatePrompt } from '@/components/pwa-update-prompt'
 import { SettingsPanel } from '@/components/settings-panel'
 import { ShareButton } from '@/components/share-button'
 import { ToastProvider } from '@/components/toast'
@@ -33,6 +34,7 @@ function App() {
 
   return (
     <ToastProvider>
+      <PwaUpdatePrompt />
       <div className={styles.root}>
         {/* Background layers */}
         <div className={styles.starfield} />
