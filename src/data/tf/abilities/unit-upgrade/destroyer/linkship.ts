@@ -4,15 +4,11 @@ import { UNIT_WORTH } from '@/constants/units'
 import type { UnitId } from '@/types'
 import { createStatsInvoke } from '@/utils/create-stats-invoke'
 
-// A target is eligible for Linkship's retreat destroy if it is damaged OR does
-// not (effectively) have Sustain Damage.
 function isEligible(ctx: AbilityReadContext, id: UnitId): boolean {
   if (ctx.api.opponent.getUnitState(id)?.isDamaged) return true
   const stats = ctx.api.opponent.getUnitStats(id)
   if (!stats?.UNIT_ABILITIES?.SUSTAIN_DAMAGE) return true
-  const variantKey = ctx.api.opponent.getUnitVariantKey(id)
-  if (!variantKey) return false
-  return ctx.api.opponent.isUnitAbilityDisabled('SUSTAIN_DAMAGE', id)
+  return ctx.api.opponent.isUnitAbilityLost('SUSTAIN_DAMAGE', id)
 }
 
 // The highest-worth eligible opponent ship (the best thing to pick off).
