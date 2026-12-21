@@ -243,26 +243,21 @@ export function BattleCard({
         {attackerActions && (
           <div className={styles.factionAction}>{attackerActions}</div>
         )}
-        <div className={clsx(styles.factionSelector)}>
-          <FactionSelect
-            value={attackerFaction}
-            system={system}
-            onValueChange={faction => onFactionChange('attacker', faction)}
-            className="theme-attacker"
-          />
-        </div>
+        <FactionSelect
+          side="attacker"
+          value={attackerFaction}
+          system={system}
+          onValueChange={faction => onFactionChange('attacker', faction)}
+        />
         <ButtonIconPlain onClick={onSwap} title="Swap attacker and defender">
           <LoopIcon />
         </ButtonIconPlain>
-        <div className={clsx(styles.factionSelector)}>
-          <FactionSelect
-            value={defenderFaction}
-            system={system}
-            onValueChange={faction => onFactionChange('defender', faction)}
-            className="theme-defender"
-            align="end"
-          />
-        </div>
+        <FactionSelect
+          side="defender"
+          value={defenderFaction}
+          system={system}
+          onValueChange={faction => onFactionChange('defender', faction)}
+        />
         {defenderActions && (
           <div className={styles.factionAction}>{defenderActions}</div>
         )}

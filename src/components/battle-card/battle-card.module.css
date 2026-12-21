@@ -27,10 +27,6 @@
   }
 }
 
-.factionSelector {
-  min-width: 0;
-}
-
 .factionAction {
   display: flex;
   align-items: end;

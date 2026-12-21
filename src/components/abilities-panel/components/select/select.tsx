@@ -1,12 +1,4 @@
-import {
-  Select as SelectRoot,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select as NativeSelect } from '@/components/ui/select'
 
 import {
   groupUnitOptions,
@@ -29,58 +21,49 @@ interface SelectProps {
   onChange: (value: string) => void
 }
 
+function presentOptions(items: SelectProps['items']): SelectProps['items'] {
+  const hasSurfaces = items.some(
+    item => !('group' in item) && item.surfaceId !== undefined,
+  )
+  if (!hasSurfaces) return items
+
+  const flat = items.flatMap(item => ('group' in item ? item.items : [item]))
+  // The closed select shows only the option text, not the optgroup label.
+  return groupUnitOptions(labelUnitOptions(flat)).flatMap<
+    SelectOption | SelectOptionGroup
+  >(group =>
+    group.label ? [{ group: group.label, items: group.items }] : group.items,
+  )
+}
+
+function renderOption(item: SelectOption) {
+  return (
+    <option key={item.value} value={item.value}>
+      {item.label}
+    </option>
+  )
+}
+
 export function Select({
   items,
   value,
   onChange,
 }: SelectProps): React.ReactElement {
-  const hasSurfaces = items.some(
-    item => !('group' in item) && item.surfaceId !== undefined,
-  )
-  const flat = items.flatMap(item =>
-    'group' in item ? [...item.items] : [item],
-  )
-  const presented = hasSurfaces
-    ? groupUnitOptions(flat).flatMap<SelectOption | SelectOptionGroup>(group =>
-        group.label
-          ? [{ group: group.label, items: group.items }]
-          : group.items,
-      )
-    : items
-  const selected = hasSurfaces
-    ? labelUnitOptions(flat).find(item => item.value === value)?.label
-    : undefined
   return (
-    <SelectRoot value={value} onValueChange={onChange}>
-      <SelectTrigger className={styles.trigger}>
-        <SelectValue>{selected}</SelectValue>
-      </SelectTrigger>
-      <SelectContent className={styles.content}>
-        {presented.map(item =>
-          'group' in item ? (
-            <SelectGroup key={item.group}>
-              <SelectLabel className={styles.label}>{item.group}</SelectLabel>
-              {item.items.map(gi => (
-                <SelectItem
-                  key={gi.value}
-                  value={gi.value}
-                  className={styles.item}
-                >
-                  {gi.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          ) : (
-            <SelectItem
-              key={item.value}
-              value={item.value}
-              className={styles.item}
-            >
-              {item.label}
-            </SelectItem>
-          ),
-        )}
-      </SelectContent>
-    </SelectRoot>
+    <NativeSelect
+      className={styles.trigger}
+      value={value}
+      onValueChange={onChange}
+    >
+      {presentOptions(items).map(item =>
+        'group' in item ? (
+          <optgroup key={item.group} label={item.group}>
+            {item.items.map(renderOption)}
+          </optgroup>
+        ) : (
+          renderOption(item)
+        ),
+      )}
+    </NativeSelect>
   )
 }

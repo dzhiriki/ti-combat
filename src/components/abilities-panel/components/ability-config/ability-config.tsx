@@ -300,14 +300,14 @@ export function AbilityConfig({
             if (config.type === 'select') {
               const value = (params[key] ?? defaultValue ?? '') as string
               return (
-                <div key={key} className={styles.configItemLabel}>
+                <label key={key} className={styles.configItemLabel}>
                   <span className={styles.configItemText}>{config.label}</span>
                   <Select
                     items={config.items}
                     value={value}
                     onChange={v => handleSelectChange(key, v)}
                   />
-                </div>
+                </label>
               )
             }
 
