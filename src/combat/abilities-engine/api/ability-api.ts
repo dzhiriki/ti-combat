@@ -872,7 +872,7 @@ export class SideApi {
     }
   }
 
-  /** Apply `+amount` to a side's dice results for this dice-roll group.
+  /** Apply `+amount` to a side's dice results.
    *  `target` selects scope:
    *   - omitted — every variant on the side
    *   - `UnitType` (variant key or base type) — only that variant
@@ -881,9 +881,8 @@ export class SideApi {
    *  Idempotent per `(abilityKey, target)`: a second call from the
    *  same ability with the same target is silently dropped.
    *
-   *  Callable from non-dice-roll timings (e.g. START_OF_COMBAT) — the
-   *  declaration is queued onto the pending dice-roll group for the
-   *  current meta.
+   *  Bonuses granted before the combat roll last for the round. Bonuses
+   *  declared during a roll are evaluated afresh each time it runs.
    */
   applyBonusToResult(
     amount: number,
@@ -894,16 +893,17 @@ export class SideApi {
       throw new Error('applyBonusToResult called outside an ability context')
     }
     const meta = this._ctx.meta
-    const groupCtx = findPendingDiceRollGroup(
-      this._ctx._abilitiesParams.combatState.pendingSteps,
-      meta,
-    )
+    const cs = this._ctx._abilitiesParams.combatState
+    const groupCtx = findPendingDiceRollGroup(cs.pendingSteps, meta)
     if (!groupCtx) {
       throw new Error(
         `applyBonusToResult: no pending dice-roll group for meta ${meta}`,
       )
     }
-    const list = (groupCtx.modifiers ??= [])
+    const list =
+      !groupCtx.isUnitAbility && groupCtx !== cs.currentGroupData
+        ? (cs.data.roundBonuses = cs.data.roundBonuses?.slice() ?? [])
+        : (groupCtx.modifiers ??= [])
     const unitType =
       target !== undefined && typeof target === 'string' ? target : undefined
     const unitId =

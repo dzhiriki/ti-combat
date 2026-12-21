@@ -93,13 +93,17 @@ describe('engine: dice modification interactions', () => {
     expect(pool.attacker).toContainDice('CRUISER', [5, 1])
   })
 
-  it('applyBonusToResult + addDiceCount: lower hit value and extra die', () => {
+  it('keeps the round bonus and adds the extra die once per roll on a restart', () => {
     const t = combatTest({
       mode: 'SPACE',
       attacker: {
-        faction: 'ARBOREC',
+        faction: 'NOMAD',
         units: { CRUISER: 1 },
-        abilities: { TEST_MODIFY_HIT_A: true, TEST_ADD_DICE_A: true },
+        abilities: {
+          TEST_MODIFY_HIT_A: true,
+          TEST_ADD_DICE_A: true,
+          THUNDARIAN: { isEnabled: true, ownStrategyKind: 'ALWAYS' },
+        },
       },
       defender: { faction: 'ARBOREC', units: { CRUISER: 1 } },
       customAbilities: [applyBonusA, addDiceCountA],
@@ -107,10 +111,9 @@ describe('engine: dice modification interactions', () => {
 
     t.advanceTo('SPACE_COMBAT')
     t.advanceRound()
-    const pool = t.dicePool()
 
-    // Cruiser base 7, -1 = 6, 1 + 1 = 2 dice
-    expect(pool.attacker).toContainDice('CRUISER', [6, 2])
+    expect(t.dicePool(-2).attacker).toContainDice('CRUISER', [6, 2])
+    expect(t.dicePool().attacker).toContainDice('CRUISER', [6, 2])
   })
 
   it('addDiceCount + applyBonusToResult: extra die and lower hit value', () => {

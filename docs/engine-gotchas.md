@@ -559,7 +559,9 @@ a check there too.
   the full script. When destruction or round-end reactions need both
   sides, rejoin the hit pools after `BEFORE_ASSIGN_HITS`. A canceled roll
   resumes at the dice group with its own cache entry so opening effects
-  run only once. When adding a post-roll step, update the checks in
+  run only once. Compare `roundBonuses` when reusing that entry. The same
+  fleets and remaining uses can occur both during Morale Boost and after
+  it expires. When adding a post-roll step, update the checks in
   `combat-round-cache.ts` and compare against joint rolls in
   `tests/engine/combat-round-cache.test.ts`. Preserve the attacker's roll
   as the outer loop so probability addition and survivor order stay stable.

@@ -560,7 +560,7 @@ reduceHits(amount: number): void
 addHits(hits: number): void                       // Ordinary hits on the landing side
 addHits(hits: number, priority: UnitType[]): void  // Type-restricted; throws if the landing side's hitPool is non-empty
 
-// Apply a flat +/- to each combat roll result for this dice-roll group.
+// Apply a flat bonus or penalty to the selected dice.
 // target omitted = all of this side's dice; { exclude } = all but the listed base types; unitId selects one actual unit.
 applyBonusToResult(
   amount: number,
@@ -568,6 +568,12 @@ applyBonusToResult(
     | { unitId: UnitId },
 ): void
 ```
+
+Call `applyBonusToResult` at `START_OF_COMBAT` or `START_OF_COMBAT_ROUND`
+for a bonus that lasts the round. The Thundarian repeats the Roll Dice step
+with that bonus intact. Effects declared at `BEFORE_DICE_ROLL` run again on
+each roll. Unit ability rolls such as Anti-Fighter Barrage have their own
+modifiers.
 
 `addHits` and `reduceHits` do not carry category or unit-ability metadata. The
 participating pool and the assignment phase determine eligible casualties.

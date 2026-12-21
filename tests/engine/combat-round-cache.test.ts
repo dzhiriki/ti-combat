@@ -188,7 +188,7 @@ describe('independent combat rolls', () => {
     expect(callback).toHaveBeenCalledTimes(4)
   })
 
-  it('reuses a canceled roll without repeating the opening bonus', () => {
+  it('reuses canceled rolls only when their round bonuses match', () => {
     const restart = vi.spyOn(CombatRoundCache.prototype, 'restart')
     compareWithJointRolls(() =>
       buildCombatState({
@@ -197,12 +197,53 @@ describe('independent combat rolls', () => {
         attacker: {
           faction: 'NOMAD',
           units: fleet,
-          abilities: { THUNDARIAN: true, MORALE_BOOST: { uses: 1 } },
+          abilities: {
+            MORALE_BOOST: { uses: 1 },
+            // On two misses the same fleets can restart in a later round,
+            // with Morale Boost spent and its bonus expired.
+            THUNDARIAN: {
+              isEnabled: true,
+              ownStrategyKind: 'NEVER',
+              opponentStrategyKind: 'IF_HITS_AMOUNT_GE',
+              opponentStrategyThreshold: 1,
+            },
+          },
         },
         defender: { faction: 'ARBOREC', units: fleet },
       }),
     )
     expect(restart.mock.results.some(r => r.value !== undefined)).toBe(true)
+  })
+
+  it('keeps Morale Boost on the replacement roll after a miss', () => {
+    const outcomes = compareWithJointRolls(() =>
+      buildCombatState({
+        system: 'TI4',
+        mode: 'SPACE',
+        attacker: {
+          faction: 'NOMAD',
+          units: { CRUISER: 1 },
+          abilities: {
+            MORALE_BOOST: { uses: 1 },
+            THUNDARIAN: {
+              isEnabled: true,
+              ownStrategyKind: 'IF_HITS_AMOUNT_LE',
+              ownStrategyThreshold: 0,
+              opponentStrategyKind: 'NEVER',
+            },
+          },
+        },
+        defender: { faction: 'ARBOREC', units: { CRUISER: 1 } },
+      }),
+    )
+    // Either boosted roll wins outright on a hit against a miss. Two
+    // misses on the replacement roll leave an ordinary duel (3/8 to win).
+    const win = 0.5 * 0.6
+    const restart = 0.5
+    const bothMiss = 0.5 * 0.6
+    expect(
+      outcomes.find(o => o.winner === 'attacker')?.probability,
+    ).toBeCloseTo(win + restart * (win + bothMiss * (3 / 8)), 12)
   })
 
   it('rejoins the two hit pools before destruction can restore enemy sustain', () => {

@@ -312,6 +312,7 @@ export class CombatRoundCache {
     const cached = key && this[side].get(key)
     if (
       cached &&
+      cached.context.roundBonuses === state.data.roundBonuses &&
       cached.context.invasion === state.data.invasion &&
       cached.context.planetUses === state.data.planetUses &&
       cached.context._nextCode === state.data._nextCode &&

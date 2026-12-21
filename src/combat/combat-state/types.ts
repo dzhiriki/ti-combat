@@ -19,7 +19,7 @@ import type {
 } from '../abilities-engine'
 import type { SideOptionMetadata } from '../abilities-engine/types'
 import type { HitsDist } from '../dice-math/reroll-strategy'
-import type { ModifierDecl } from '../dice-math/types'
+import type { HitValueModifierDecl, ModifierDecl } from '../dice-math/types'
 // `PhaseStep` references `CombatState` in its method `fn` signature; the
 // import is type-only to avoid a runtime cycle.
 import type { CombatState, StateWithProbability } from './combat-state'
@@ -396,6 +396,9 @@ export interface CombatStateData {
   /** Per-planet use caps of a multi-planet invasion; undefined when no
    *  ability is capped. Replaced on write, never mutated. */
   planetUses?: readonly PlanetUseLimit[]
+  /** Bonuses declared before the Roll Dice step apply to every combat
+   *  roll in this round. Branches share the list until a bonus is added. */
+  roundBonuses?: readonly HitValueModifierDecl[]
   /** The scheduler's current meta, set when its script loads; undefined
    *  during PREPARE. Nested metas (AFB) keep the enclosing combat's. Selects
    *  the phase-scoped `CATEGORIES` entries that apply. */

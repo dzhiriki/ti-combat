@@ -471,6 +471,16 @@ export class CombatState {
       }
 
       if (step.kind === 'timing') {
+        // A replacement Roll Dice step starts with the same round bonuses.
+        // Per-roll modifiers can then append to its own list.
+        if (
+          step.timing === 'BEFORE_DICE_ROLL' &&
+          this.data.roundBonuses &&
+          !step.frame &&
+          isDiceRollContext(groupData)
+        ) {
+          groupData.modifiers = this.data.roundBonuses.slice()
+        }
         const data = step.data !== undefined ? step.data : groupData
         const branches = this._runTimingStep(step, data)
         if (branches !== undefined) return branches
@@ -538,6 +548,7 @@ export class CombatState {
    *  Called by combat-engine / the test harness when the stack is empty
    *  and combat is still ongoing. Stored in reverse execution order. */
   public loadPhaseScript(meta: MetaPhase, round: number): void {
+    this.data.roundBonuses = undefined
     this._enterMeta(meta)
     const script = this.getPhaseScript(meta, round)
     // Reverse so pop() yields execution order.

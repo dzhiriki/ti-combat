@@ -12,7 +12,7 @@ export const supercharge: Ability = {
   headerUI: 'isEnabled',
   invoke: [
     {
-      timing: 'BEFORE_DICE_ROLL',
+      timing: 'START_OF_COMBAT_ROUND',
       call: ctx => {
         ctx.api.own.applyBonusToResult(1)
       },
