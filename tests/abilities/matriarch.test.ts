@@ -1,8 +1,35 @@
 import { describe, expect, it } from 'vitest'
 
-import { combatTest } from '../utils/combat-test'
+import { SPACE_SURFACE_ID } from '@/types'
+
+import { combatTest, unitsByBaseType } from '../utils/combat-test'
 
 describe('MATRIARCH', () => {
+  it.each([
+    [0, 'draw'],
+    [1, 'attacker'],
+  ] as const)(
+    'scores the planet after fighters return with %i surviving infantry',
+    (infantry, winner) => {
+      const t = combatTest({
+        mode: 'GROUND',
+        attacker: {
+          faction: 'NAALU_COLLECTIVE',
+          units: { FLAGSHIP: 1, FIGHTER: 1, INFANTRY: infantry },
+        },
+        defender: { faction: 'ARBOREC', units: { INFANTRY: 1 } },
+      })
+
+      t.advanceTo('GROUND_COMBAT')
+      t.advanceRound({ defender: 1 })
+      t.advanceTo('COMPLETE')
+
+      const [fighter] = unitsByBaseType(t.state.attacker).FIGHTER!
+      expect(t.state.attacker.unitSurface[fighter]).toBe(SPACE_SURFACE_ID)
+      expect(t.state.winnerSide).toBe(winner)
+    },
+  )
+
   it('fighters participate in ground combat', () => {
     const t = combatTest({
       mode: 'GROUND',

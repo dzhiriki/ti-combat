@@ -889,9 +889,9 @@ export class CombatState {
   // oxlint-disable-next-line no-unused-private-class-members -- queued via CombatState.prototype
   private _finish(): void {
     const d = this.data
-    d.winnerSide = this._deriveWinner()
     for (const side of returnCommittedFighters(d))
       this.resyncParticipating(side)
+    d.winnerSide = this._deriveWinner()
     if (d.invasion)
       d.invasion = {
         ...d.invasion,
