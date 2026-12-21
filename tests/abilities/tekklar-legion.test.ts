@@ -1,8 +1,52 @@
 import { describe, expect, it } from 'vitest'
 
 import { combatTest } from '../utils/combat-test'
+import { PLANET_1, PLANET_2, TWO_PLANET_INVASION } from '../utils/surface-units'
 
 describe.forEachSide('TEKKLAR_LEGION', () => {
+  it.each([PLANET_1, PLANET_2])(
+    'applies both modifiers for every round of the combat on %s only',
+    selected => {
+      const placements = {
+        [PLANET_1]: { INFANTRY: 1 },
+        [PLANET_2]: { INFANTRY: 1 },
+      }
+      const t = combatTest({
+        ...TWO_PLANET_INVASION,
+        attacker: {
+          faction: 'ARBOREC',
+          units: {},
+          placements,
+          abilities: {
+            TEKKLAR_LEGION: {
+              isEnabled: true,
+              planetUses: selected === PLANET_2 ? [[PLANET_1, 0]] : [],
+            },
+          },
+        },
+        defender: { faction: 'SARDAKK_NORR', units: {}, placements },
+      })
+
+      for (const planet of [PLANET_1, PLANET_2]) {
+        t.advanceTo('GROUND_COMBAT')
+        expect(t.state.activeSurfaceId).toBe(planet)
+        for (const hits of [0, 1]) {
+          t.advanceRound({ defender: hits })
+          const { attacker, defender } = t.dicePool()
+          expect(attacker).toContainDice('INFANTRY', [
+            planet === selected ? 7 : 8,
+            1,
+          ])
+          expect(defender).toContainDice('INFANTRY', [
+            planet === selected ? 8 : 7,
+            1,
+          ])
+        }
+      }
+      expect(t.state.attacker.abilities.TEKKLAR_LEGION.uses).toBe(0)
+    },
+  )
+
   it('improves own dice and worsens Sardakk opponent dice', () => {
     const t = combatTest({
       mode: 'GROUND',
