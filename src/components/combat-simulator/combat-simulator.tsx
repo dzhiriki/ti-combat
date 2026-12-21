@@ -16,8 +16,8 @@ import {
 import { BattleCard } from '@/components/battle-card'
 import { useToast } from '@/components/toast'
 import { ButtonIcon } from '@/components/ui/button-icon'
+import { Dialog } from '@/components/ui/dialog'
 import { GlassCard } from '@/components/ui/glass-card'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { ToggleGroup } from '@/components/ui/toggle-group'
 import type { UnitEditorMode } from '@/hooks/combat-setup/combat-setup'
 import { useCombatSetup } from '@/hooks/use-combat-setup'
@@ -126,8 +126,7 @@ export function CombatSimulator({
     }
   }, [editorMode, preferredEditorMode, setEditorMode])
 
-  const [attackerSheetOpen, setAttackerSheetOpen] = useState(false)
-  const [defenderSheetOpen, setDefenderSheetOpen] = useState(false)
+  const [activeSheet, setActiveSheet] = useState<CombatSide | null>(null)
   const [searchOpen, setSearchOpen] = useState<Record<CombatSide, boolean>>({
     attacker: false,
     defender: false,
@@ -249,7 +248,10 @@ export function CombatSimulator({
               value={searchQuery}
               onInput={e => setSearchQuery(e.currentTarget.value)}
               onKeyDown={e => {
-                if (e.key === 'Escape') closeSearch(side)
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  closeSearch(side)
+                }
               }}
             />
             <div className={styles.titleActions}>
@@ -280,6 +282,16 @@ export function CombatSimulator({
               >
                 <ResetIcon />
               </ButtonIconPlain>
+              {activeSheet === side && (
+                <ButtonIconPlain
+                  title="Close abilities"
+                  onClick={event =>
+                    event.currentTarget.closest('dialog')?.close()
+                  }
+                >
+                  <Cross1Icon />
+                </ButtonIconPlain>
+              )}
             </div>
           </>
         )}
@@ -386,7 +398,8 @@ export function CombatSimulator({
           attackerActions={
             <ButtonIcon
               className={clsx(styles.gearButton, 'theme-attacker')}
-              onClick={() => setAttackerSheetOpen(true)}
+              aria-haspopup="dialog"
+              onClick={() => setActiveSheet('attacker')}
               title="Attacker abilities"
             >
               <GearIcon />
@@ -395,7 +408,8 @@ export function CombatSimulator({
           defenderActions={
             <ButtonIcon
               className={clsx(styles.gearButton, 'theme-defender')}
-              onClick={() => setDefenderSheetOpen(true)}
+              aria-haspopup="dialog"
+              onClick={() => setActiveSheet('defender')}
               title="Defender abilities"
             >
               <GearIcon />
@@ -409,19 +423,22 @@ export function CombatSimulator({
         {defenderAbilitiesElement}
       </GlassCard>
 
-      {/* Attacker abilities sheet (mobile) */}
-      <Sheet open={attackerSheetOpen} onOpenChange={setAttackerSheetOpen}>
-        <SheetContent side="left" className={styles.abilitiesSheet}>
-          {attackerAbilitiesElement}
-        </SheetContent>
-      </Sheet>
-
-      {/* Defender abilities sheet (mobile) */}
-      <Sheet open={defenderSheetOpen} onOpenChange={setDefenderSheetOpen}>
-        <SheetContent side="right" className={styles.abilitiesSheet}>
-          {defenderAbilitiesElement}
-        </SheetContent>
-      </Sheet>
+      {activeSheet && (
+        <Dialog
+          key={activeSheet}
+          title={
+            activeSheet === 'attacker'
+              ? 'Attacker abilities'
+              : 'Defender abilities'
+          }
+          side={activeSheet === 'attacker' ? 'left' : 'right'}
+          onClose={() => setActiveSheet(null)}
+        >
+          {activeSheet === 'attacker'
+            ? attackerAbilitiesElement
+            : defenderAbilitiesElement}
+        </Dialog>
+      )}
     </main>
   )
 }

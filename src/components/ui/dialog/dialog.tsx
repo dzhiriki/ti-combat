@@ -1,58 +1,82 @@
-import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Cross1Icon } from '@radix-ui/react-icons'
 import { clsx } from 'clsx'
-import * as React from 'react'
+import { type ReactNode, useLayoutEffect, useRef } from 'react'
 
 import styles from './dialog.module.css'
 
-const Dialog = DialogPrimitive.Root
+interface DialogProps {
+  title: string
+  side?: 'left' | 'right'
+  className?: string
+  children: ReactNode
+  onClose: () => void
+}
 
-const DialogTrigger = DialogPrimitive.Trigger
+// Older browsers don't support closedby="any". Backdrop clicks target the
+// dialog itself, as do clicks on its padding, so check the coordinates too.
+function dismissBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
+  const dialog = event.currentTarget
+  if (event.target !== dialog || 'closedBy' in HTMLDialogElement.prototype)
+    return
+  const { left, right, top, bottom } = dialog.getBoundingClientRect()
+  if (
+    event.clientX < left ||
+    event.clientX > right ||
+    event.clientY < top ||
+    event.clientY > bottom
+  )
+    dialog.close()
+}
 
-const DialogOverlay = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Overlay>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Overlay
-    ref={ref}
-    className={clsx(styles.overlay, className)}
-    {...props}
-  />
-))
-DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
+export function Dialog({
+  title,
+  side,
+  className,
+  children,
+  onClose,
+}: DialogProps) {
+  const ref = useRef<HTMLDialogElement>(null)
 
-const DialogContent = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DialogPrimitive.Portal>
-    <DialogOverlay />
-    <div className={styles.contentWrapper}>
-      <DialogPrimitive.Content
-        ref={ref}
-        className={clsx(styles.content, className)}
-        {...props}
-      >
-        <DialogPrimitive.Close className={styles.close}>
-          <Cross1Icon className={styles.closeIcon} />
-        </DialogPrimitive.Close>
-        {children}
-      </DialogPrimitive.Content>
-    </div>
-  </DialogPrimitive.Portal>
-))
-DialogContent.displayName = DialogPrimitive.Content.displayName
+  useLayoutEffect(() => {
+    ref.current?.showModal()
+  }, [])
 
-const DialogTitle = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Title>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title
-    ref={ref}
-    className={clsx(styles.title, className)}
-    {...props}
-  />
-))
-DialogTitle.displayName = DialogPrimitive.Title.displayName
+  async function handleClose(event: React.SyntheticEvent<HTMLDialogElement>) {
+    // Keep the contents mounted until the native dialog leaves the top layer.
+    const dialog = event.currentTarget
+    await Promise.allSettled(
+      dialog.getAnimations().map(animation => animation.finished),
+    )
+    if (dialog.isConnected && !dialog.open) onClose()
+  }
 
-export { Dialog, DialogContent, DialogOverlay, DialogTitle, DialogTrigger }
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      closedby="any"
+      className={clsx(
+        styles.dialog,
+        side ? styles[side] : styles.center,
+        className,
+      )}
+      onClick={dismissBackdrop}
+      onClose={handleClose}
+    >
+      {!side && (
+        <>
+          <button
+            type="button"
+            aria-label="Close"
+            className={styles.close}
+            onClick={() => ref.current?.close()}
+          >
+            <Cross1Icon />
+          </button>
+          <h2 className={styles.title}>{title}</h2>
+        </>
+      )}
+      {children}
+    </dialog>
+  )
+}

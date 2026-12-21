@@ -91,7 +91,7 @@ npm run bench
 - **Design tokens**: All colors, fonts, spacing, font sizes, radii, and shadows are declared as CSS custom properties in `src/index.css` (`:root` for light theme, `.dark` for dark theme)
 - **Dark Mode**: Class-based dark mode support (`.dark` class on `<html>`)
 - **Path Aliases**: `@/` points to `src/` for clean imports
-- **UI Components**: Custom components in `src/components/ui/` (select, sheet, and dialog use Radix primitives)
+- **UI Components**: Custom components in `src/components/ui/` (native selects and dialogs, including side sheets; split slider uses Radix primitives)
 - **Conditional classes**: `clsx` is used directly for conditional class merging
 
 ## Code Conventions

@@ -1,67 +1,113 @@
-.overlay {
+:global(html):has(.dialog[open]) {
+  overflow: hidden;
+}
+
+.dialog {
   position: fixed;
   inset: 0;
-  z-index: 50;
-  background: rgb(0 0 0 / 50%);
-}
-
-.overlay[data-state='open'] {
-  animation: fadeIn 0.2s ease-out;
-}
-
-.overlay[data-state='closed'] {
-  animation: fadeOut 0.15s ease-in;
-}
-
-.contentWrapper {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--space-4);
-  pointer-events: none;
-}
-
-.content {
-  position: relative;
-  display: flex;
   flex-direction: column;
-  width: 100%;
-  max-width: 24rem;
-  padding: var(--space-6);
-  overflow-y: auto;
-  pointer-events: auto;
+  padding: 0;
+  color: var(--color-text-main);
   background: var(--color-background-surface);
   border: 1px solid var(--color-border-surface);
+  overscroll-behavior: contain;
+
+  &[open] {
+    display: flex;
+  }
+
+  &::backdrop {
+    background: rgb(0 0 0 / 60%);
+  }
+}
+
+.center {
+  --closed-transform: scale(0.96);
+  --closed-opacity: 0%;
+
+  margin: auto;
+  width: min(24rem, 100% - var(--space-8));
+  max-height: calc(100dvh - var(--space-8));
+  padding: var(--space-6);
+  overflow-y: auto;
   border-radius: var(--radius-lg);
   box-shadow:
     0 4px 24px rgb(0 0 0 / 15%),
     0 1px 3px rgb(0 0 0 / 10%);
+
+  &::backdrop {
+    background: rgb(0 0 0 / 50%);
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 12px;
+    right: 12px;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--color-overlay-emphasis),
+      transparent
+    );
+  }
 }
 
-.content::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 12px;
-  right: 12px;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--color-overlay-emphasis),
-    transparent
-  );
+.left,
+.right {
+  --duration: 0.25s;
+
+  width: min(85vw, 320px);
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  overflow: clip;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 30%);
 }
 
-.content[data-state='open'] {
-  animation: scaleIn 0.2s ease-out;
+.left {
+  --closed-transform: translateX(-100%);
+
+  right: auto;
+  border-right-color: var(--color-border-main);
 }
 
-.content[data-state='closed'] {
-  animation: scaleOut 0.15s ease-in;
+.right {
+  --closed-transform: translateX(100%);
+
+  left: auto;
+  border-left-color: var(--color-border-main);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog,
+  .dialog::backdrop {
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: var(--duration, 0.2s);
+    transition-behavior: allow-discrete;
+  }
+
+  .dialog:not([open]) {
+    opacity: var(--closed-opacity, 100%);
+    transform: var(--closed-transform);
+  }
+
+  .dialog:not([open])::backdrop {
+    opacity: 0%;
+  }
+
+  @starting-style {
+    .dialog[open] {
+      opacity: var(--closed-opacity, 100%);
+      transform: var(--closed-transform);
+    }
+
+    .dialog[open]::backdrop {
+      opacity: 0%;
+    }
+  }
 }
 
 .title {
@@ -70,73 +116,27 @@
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--color-text-main);
 }
 
 .close {
   position: absolute;
-  top: 1rem;
-  right: 1rem;
+  top: var(--space-4);
+  right: var(--space-4);
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--space-6);
+  height: var(--space-6);
   padding: 0;
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-md);
   color: var(--color-text-muted);
   transition: all 0.15s ease;
-}
 
-.close:hover {
-  color: var(--color-text-main);
-  background: var(--color-overlay-strong);
-}
-
-.closeIcon {
-  width: 1rem;
-  height: 1rem;
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0%;
-  }
-  to {
-    opacity: 100%;
-  }
-}
-
-@keyframes fadeOut {
-  from {
-    opacity: 100%;
-  }
-  to {
-    opacity: 0%;
-  }
-}
-
-@keyframes scaleIn {
-  from {
-    opacity: 0%;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 100%;
-    transform: scale(1);
-  }
-}
-
-@keyframes scaleOut {
-  from {
-    opacity: 100%;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0%;
-    transform: scale(0.96);
+  &:hover {
+    color: var(--color-text-main);
+    background: var(--color-overlay-strong);
   }
 }
