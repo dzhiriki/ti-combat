@@ -158,6 +158,7 @@ export type SideAbilitiesConfig = Record<string, Record<string, unknown>>
 
 /** `unitMetaHash` result with the inputs it was built from. */
 export interface UnitMetaHashCache {
+  unitType: SideStateData['unitType']
   unitSurface: SideStateData['unitSurface']
   unitStats: SideStateData['unitStats']
   unitGrants: SideStateData['unitGrants']
@@ -227,7 +228,7 @@ export interface SideStateData {
    *  with another SideStateData; mutations must clone first via
    *  `ensureHitPoolOwned`. */
   _hitPoolShared?: boolean
-  /** Cached location/category/grant segment of the state hash
+  /** Cached variant/location/category/grant segment of the state hash
    *  (`unitMetaHash`), valid while its copy-on-write inputs are unchanged. */
   _metaHash?: UnitMetaHashCache
 
@@ -403,9 +404,7 @@ export interface CombatStateData {
    *  exhausted, or pinned earlier by an explicit `transitionTo`. Guaranteed
    *  to be defined whenever `isFinished` is true. */
   winnerSide?: CombatSide | 'draw'
-  /** True once combat has completed — set after the END_OF_COMBAT / CLEANUP
-   *  timings run. Engine/test harness check this instead of reading the
-   *  (now-removed) `currentPhase`. */
+  /** True once the result is recorded, including when combat was skipped. */
   isFinished?: boolean
   /** Next codepoint to mint as a `UnitId` when either side places new
    *  units. Shared across both sides so cross-side IDs never collide,

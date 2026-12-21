@@ -729,13 +729,13 @@ export class CombatSideState {
   /** Hash this side's units (participating, non-participating, and
    *  per-unit mutable state) for state deduplication.
    *
-   *  Layout: `participating!nonParticipating|state[location][categories]`.
+   *  Layout: `participating!nonParticipating|state[variants][location][categories]`.
    *  `state` is one id char plus a `1`/`0` damage flag per `unitState`
    *  entry, ordered by id, so the same entries hash identically regardless
    *  of which ability touched each unit first. Entries of destroyed units
    *  are kept, and an entry without damage still differs from no entry.
    *  UnitIds sit above ASCII, so the ASCII markers of the optional
-   *  `@location` and `#categories` segments (`unitMetaHash`) cannot be
+   *  `:variants`, `@location` and `#categories` segments (`unitMetaHash`) cannot be
    *  mistaken for state.
    *
    *  Convergence across equivalent states ("A damaged" vs "B damaged")

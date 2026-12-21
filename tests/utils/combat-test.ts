@@ -419,8 +419,8 @@ export class CombatTest {
 
   /** If the script for the current phase has not been loaded yet, load it.
    *  If the script has drained, ask combat-state for the next phase. Combat
-   *  phases repeat only while both sides can enter them; exhausted flow loads
-   *  the normal end-of-combat timings. */
+   *  phases repeat only while both sides can enter them. When the flow
+   *  ends, combat-state schedules the appropriate final steps. */
   private _ensureScriptLoaded(): boolean {
     if (this._cs.isFinished()) {
       // Multi-planet invasion: start the next planet's combat, round 1.
@@ -633,7 +633,7 @@ export function hasParkedPass(state: CombatState): boolean {
 }
 
 /** Transition from the given meta to the next one and load its script.
- *  Exhausted flow loads end-of-combat timings and returns `null`. */
+ *  Exhausted flow loads the end script and returns `null`. */
 export function transitionAndLoad(
   state: CombatState,
   currentMeta: MetaPhase,

@@ -328,8 +328,10 @@ END_OF_COMBAT_ROUND   — after each round
 AFTER_COMBAT_ROUND    — after END_OF_COMBAT_ROUND, before CLEANUP_ROUND
 END_OF_COMBAT         — when combat ends
 CLEANUP_ROUND         — after AFTER_COMBAT_ROUND, resets per-round state (e.g. usedSustainThisRound)
-CLEANUP               — once after combat ends, after END_OF_COMBAT (pair with PREPARE for combat-level teardown)
+CLEANUP               — after Space Cannon Offense and again after END_OF_COMBAT if combat occurs
 ```
+
+If either side lacks participants when combat would start, the engine skips all combat and round timings, including `END_OF_COMBAT`. It still records the result for that system or planet.
 
 Triggered timings such as `WHEN_SUSTAIN_DAMAGE_USE`, `AFTER_SUSTAIN_DAMAGE_USE`, `WHEN_GALVANIZE`, and `WHEN_INDOCTRINATION` are not in the core `TimingContextMap` — they are added by individual ability files via `declare global` interface merging (see `general/pre-galvanized.ts`, `yin_brotherhood/indoctrination.ts`).
 

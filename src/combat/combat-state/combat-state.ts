@@ -809,10 +809,8 @@ export class CombatState {
     if (this.getNextPhase(phase[0]) === 'COMPLETE') this.loadEndScript(phase[0])
   }
 
-  /** Return the phase that follows a drained script. Combat phases repeat
-   *  while both sides can participate. If they cannot start, the phase is
-   *  skipped and flow proceeds normally; reaching the end of the flow then
-   *  starts the end-of-combat timings. */
+  /** Return the phase that follows a drained script. A combat phase starts
+   *  or repeats only while both sides can participate. */
   public getNextPhase(current: MetaPhase): PhaseTransitionTarget {
     if (this.data.winnerSide !== undefined) return 'COMPLETE'
 
@@ -858,22 +856,20 @@ export class CombatState {
     return false
   }
 
-  /** Load the timings that run after the phase flow is exhausted. This is a
-   *  normal flow boundary, never an interrupt from hit assignment. */
+  /** Only a combat phase opens the end-of-combat window. A skipped combat
+   *  still needs to return committed fighters and record the result. */
   public loadEndScript(current: MetaPhase): void {
-    if (this.data.winnerSide === undefined) {
-      this.data.winnerSide = this._deriveWinner()
-    }
     const phase = [current]
-    this.pushScript([
-      { kind: 'timing', timing: 'END_OF_COMBAT', phase },
-      { kind: 'timing', timing: 'CLEANUP', phase },
-      {
-        kind: 'method',
-        fn: CombatState.prototype._finish,
-        phase,
-      },
-    ])
+    const script: PhaseStep[] = []
+    if (isCombatMeta(current)) {
+      this.data.winnerSide ??= this._deriveWinner()
+      script.push(
+        { kind: 'timing', timing: 'END_OF_COMBAT', phase },
+        { kind: 'timing', timing: 'CLEANUP', phase },
+      )
+    }
+    script.push({ kind: 'method', fn: CombatState.prototype._finish, phase })
+    this.pushScript(script)
   }
 
   private _deriveWinner(): CombatSide | 'draw' {

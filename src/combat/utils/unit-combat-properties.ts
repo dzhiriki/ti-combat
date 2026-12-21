@@ -151,7 +151,7 @@ export function isUnitAbilityTarget(
 
 const categoryHashes = new WeakMap<SideStateData['unitStats'], string>()
 
-/** State-hash segment for unit location, native categories and instance
+/** State-hash segment for unit variants, location, native categories and instance
  *  grants: '' when every unit (destroyed ones included) stands on the active
  *  surface and none of the others apply. Cached on the side with the
  *  copy-on-write inputs it was built from, so the hot path is a few
@@ -163,6 +163,7 @@ export function unitMetaHash(
   const cached = side._metaHash
   if (
     cached !== undefined &&
+    cached.unitType === side.unitType &&
     cached.unitSurface === side.unitSurface &&
     cached.unitStats === side.unitStats &&
     cached.unitGrants === side.unitGrants &&
@@ -171,8 +172,11 @@ export function unitMetaHash(
     return cached.value
   }
   const value =
-    locationHash(side.unitSurface, activeSurfaceId) + categoryHash(side)
+    variantHash(side.unitType) +
+    locationHash(side.unitSurface, activeSurfaceId) +
+    categoryHash(side)
   side._metaHash = {
+    unitType: side.unitType,
     unitSurface: side.unitSurface,
     unitStats: side.unitStats,
     unitGrants: side.unitGrants,
@@ -180,6 +184,17 @@ export function unitMetaHash(
     value,
   }
   return value
+}
+
+/** A unit keeps its id when it gains or loses a subtype, so the same
+ *  surviving ids can describe different outcomes. */
+function variantHash(unitType: SideStateData['unitType']): string {
+  let hash = ''
+  for (const id in unitType) {
+    const type = unitType[id]
+    if (type.includes(':')) hash += `:${id}=${type};`
+  }
+  return hash
 }
 
 /** `@surface=ids,…` for every unit off the active surface, else ''. */

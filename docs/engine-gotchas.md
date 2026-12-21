@@ -430,7 +430,11 @@ a check there too.
   there still allows commitment and Space Cannon Defense; losing the last unit
   during `GROUND_COMBAT` ends combat immediately because no phase follows.
   Before entering or repeating a combat phase, both sides must already have
-  participants. After an early phase end or `forceOutcome`,
+  participants. When combat is skipped, `loadEndScript` runs only `_finish`
+  to return committed fighters and record the result. Check the scheduler's
+  current phase here because `data.meta` can still refer to the previous
+  planet's combat. See `tests/engine/skipped-combat.test.ts`.
+  After an early phase end or `forceOutcome`,
   `_loadEndScriptIfFlowExhausted` (queued behind `CLEANUP_ROUND`) applies
   the scheduler's own `getNextPhase` rule in place, so a finished combat
   does not cost an extra `advance()`; any non-COMPLETE result is left to the
@@ -449,8 +453,8 @@ a check there too.
   like any other (end script → `_finish`, which appends the winner to
   `invasion.results`) and sets `isFinished`; the schedulers (`CombatEngine`,
   the test harness) then call `beginNextCombat()` and restart their round
-  count, so `START_OF_COMBAT` fires per planet. COMPLETE handling itself is
-  unchanged, so `_loadEndScriptIfFlowExhausted` needs no mirror. State,
+  count, so `START_OF_COMBAT` fires on each contested planet. COMPLETE
+  handling is unchanged, so `_loadEndScriptIfFlowExhausted` needs no mirror. State,
   uses and unit stats carry over. `invasion` is shared by branch clones:
   replace it, never mutate it. Moving the active planet must resync both
   sides and drop `_resolvedRestrictions` (`_activatePlanet`), and the state
@@ -574,13 +578,15 @@ a check there too.
   restriction source. Pinned by `ability-api.test.ts` and
   `tests/engine/surface-scoped-sustain-restriction.test.ts`.
 
-- **State-hash caches are validated by reference.** `_metaHash` (location,
-  native categories and grants) and the `categoryHashes` WeakMap assume
-  `unitSurface`, `unitStats` and `unitGrants` are replaced, never mutated
-  in place, on every write. The location part lists every id off the active
-  surface, destroyed ones included; they keep their last surface, so it only
-  changes when units are placed or moved. `getUnitsHash` writes ASCII
-  `0`/`1` damage flags and `@`/`#`/`&` markers right after ids, so UnitIds
+- **State-hash caches are validated by reference.** `_metaHash` and the
+  `categoryHashes` WeakMap assume every write replaces `unitType`,
+  `unitSurface`, `unitStats` or `unitGrants`. A unit keeps its id when
+  galvanized, so the hash also records which ids have subtypes. Otherwise a
+  precombat win can merge with a win that triggered Phoenix Standard.
+  The location part lists every id off the active surface. Destroyed units
+  keep their last surface, so the list changes only when units are placed
+  or moved. `getUnitsHash` writes ASCII
+  `0`/`1` damage flags and `:`/`@`/`#`/`&` markers right after ids, so UnitIds
   must stay at or above 0x80, and surface ids and variant keys must not
   contain `!`, `,`, `=`, `@`, `#`, `&`, `;`, `|` or `+`.
 
