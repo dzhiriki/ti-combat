@@ -1,4 +1,5 @@
 import {
+  DownloadIcon,
   GearIcon,
   QuestionMarkCircledIcon,
   ReaderIcon,
@@ -15,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { ToggleGroup } from '@/components/ui/toggle-group'
 import type { UnitEditorMode } from '@/hooks/combat-setup/combat-setup'
+import { useAppInstall } from '@/hooks/use-app-install'
 import type { Settings, Theme } from '@/hooks/use-settings'
 
 import { Divider } from './ui/divider'
@@ -49,6 +51,7 @@ export function SettingsPanel({
   settings,
   onSettingsChange,
 }: SettingsPanelProps) {
+  const appInstall = useAppInstall()
   const id = useId()
   const anchorName = `--${id}`
   const precisionKind = settings.precision.kind
@@ -128,6 +131,17 @@ export function SettingsPanel({
             }
           />
         </section>
+        {appInstall && (
+          <button
+            type="button"
+            className={styles.action}
+            onClick={appInstall.install}
+            disabled={appInstall.disabled}
+          >
+            <DownloadIcon className={styles.actionIcon} />
+            Install app
+          </button>
+        )}
         <Divider />
         <section>
           <p className={styles.description}>
@@ -143,12 +157,12 @@ export function SettingsPanel({
         </section>
         <div className={styles.section}>
           <a
-            className={styles.abilitiesLink}
+            className={styles.action}
             href="https://github.com/dzhiriki/ti-combat/blob/main/docs/abilities-list.md"
             rel="noreferrer"
             target="_blank"
           >
-            <ReaderIcon className={styles.abilitiesLinkIcon} />
+            <ReaderIcon className={styles.actionIcon} />
             View Supported Abilities
           </a>
         </div>

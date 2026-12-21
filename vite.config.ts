@@ -4,6 +4,7 @@ import path from 'path'
 
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
 
 import { combatPlugins } from './vite-plugins/combat.config.ts'
 
@@ -25,6 +26,21 @@ export default defineConfig({
       },
     },
     react(),
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      manifest: false,
+      devOptions: { enabled: false },
+      workbox: {
+        // Serve cached assets to the first open page without a reload.
+        clientsClaim: true,
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
+        navigateFallback: '/index.html',
+        // Server-side routes: short-link redirects and the shortener API.
+        navigateFallbackDenylist: [/^\/api\//, /^\/s\//],
+        cleanupOutdatedCaches: true,
+      },
+    }),
   ],
   worker: { plugins: combatPlugins },
   experimental: {
