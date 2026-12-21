@@ -20,7 +20,7 @@ export const viszElVir: Ability = {
           COMBAT: [
             stats.COMBAT![0],
             stats.COMBAT![1],
-            stats.COMBAT![2] ?? 0 + 1,
+            (stats.COMBAT![2] ?? 0) + 1,
           ],
         })
       },
