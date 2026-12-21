@@ -41,6 +41,7 @@ export const courageousToTheEnd: Ability<Params> = {
   invoke: [
     {
       timing: 'AFTER_DESTROY',
+      context: 'SPACE_COMBAT',
       isCallable: (params, ctx, ids) => {
         const ownDestroyed = ids.filter(
           id =>
