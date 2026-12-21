@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { combatTest } from '../utils/combat-test'
 
-// NO_EXPLICIT_RULLING
+// NO_EXPLICIT_RULING
 // To be honest, I have no idea how it should work.
 // -4 for both rolls sounds strange. But it matches card RAW.
 describe('BUNKER + PROXIMA_TARGETING_VI', () => {

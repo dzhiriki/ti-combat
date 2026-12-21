@@ -30,7 +30,7 @@ describe('PROXIMA_TARGETING_VI', () => {
     expect(t.abilityLog('PROXIMA_TARGETING_VI')).not.toHaveLength(0)
   })
 
-  // NO_EXPLICIT_RULLING
+  // NO_EXPLICIT_RULING
   // Probably, we shouldn't interrupt ability. But I am not 100% sure
   it('both rolls assign hits together — no early termination between them', () => {
     const t = combatTest({

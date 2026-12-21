@@ -49,7 +49,7 @@ describe.forEachSide('RAID_FORMATION', () => {
     expect(t.defender.units.CRUISER![2].isDamaged).toBeFalsy()
   })
 
-  // NO_EXPLICIT_RULLING
+  // NO_EXPLICIT_RULING
   // Lost sustain is treated as "no sustain"
   // So it doesn't damage units
   it('Does not damage ships with lost sustain', () => {

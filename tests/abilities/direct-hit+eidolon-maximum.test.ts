@@ -33,7 +33,7 @@ describe('DIRECT_HIT + EIDOLON_MAXIMUM', () => {
     expect(t.defender.units.CRUISER).toHaveLength(1)
   })
 
-  // NO_EXPLICIT_RULLING
+  // NO_EXPLICIT_RULING
   // To be honest, I have no idea how it should work.
   // RAW it should, but it feels so strange
   it("Direct Hit doesn't work on EM in ground combat (EM is always a ship)", () => {

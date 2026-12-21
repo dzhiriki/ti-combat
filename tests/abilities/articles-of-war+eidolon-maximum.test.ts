@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { combatTest } from '../utils/combat-test'
 
+// NO_EXPLICIT_RULING
+// Current consensus keeps Eidolon Maximum's text active under Articles of War.
 describe.forEachSide('ARTICLES_OF_WAR + EIDOLON_MAXIMUM', () => {
   it('Eidolon Maximum stat changes survive AoW ability stripping', () => {
     const t = combatTest({
