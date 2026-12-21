@@ -112,6 +112,8 @@ export interface HitPool {
 /** A single restriction entry explaining why an ability is restricted */
 export interface RestrictionEntry {
   reason: string
+  /** Side owning the ability that imposed this restriction. */
+  sourceSide: CombatSide
   unitType?: UnitBaseType
   category?: UnitCategory
   /** Omitted restrictions apply globally. */

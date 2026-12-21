@@ -653,6 +653,7 @@ export class SideApi {
       'lost',
       ability,
       reason,
+      this._ctx.side,
       target,
       surfaceId,
     )
@@ -687,6 +688,7 @@ export class SideApi {
       'cannotBeUsed',
       ability,
       reason,
+      this._ctx.side,
       target,
       surfaceId,
     )

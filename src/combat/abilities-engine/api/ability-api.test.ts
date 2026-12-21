@@ -163,6 +163,66 @@ describe('SideApi unit query scopes', () => {
 })
 
 describe('SideApi unit ability restriction scopes', () => {
+  it.each([
+    ['setUnitAbilityLost', 'removeUnitAbilityLost'],
+    ['setUnitAbilityCannotBeUsed', 'removeUnitAbilityCannotBeUsed'],
+  ] as const)(
+    '%s only invalidates restrictions sourced by the affected side',
+    (set, remove) => {
+      const cs = makeCombatState()
+      const attacker = withAbility(cs, 'attacker').ctx.api
+      const defender = withAbility(cs, 'defender').ctx.api
+      const blocked = () =>
+        (['attacker', 'defender'] as const).map(side =>
+          CombatSideState.isAbilityBlocked(cs.data, side, 'BOMBARDMENT'),
+        )
+
+      attacker.opponent.setUnitAbilityCannotBeUsed(
+        'BOMBARDMENT',
+        'PLANETARY_SHIELD',
+      )
+      defender.opponent.setUnitAbilityCannotBeUsed(
+        'BOMBARDMENT',
+        'PLANETARY_SHIELD',
+      )
+      expect(blocked()).toEqual([true, true])
+
+      attacker.opponent[set]('PLANETARY_SHIELD', 'DISABLE_PLANETARY_SHIELD')
+      expect(blocked()).toEqual([false, true])
+
+      attacker.opponent[remove]('PLANETARY_SHIELD', 'DISABLE_PLANETARY_SHIELD')
+      expect(blocked()).toEqual([true, true])
+
+      defender.opponent[set]('PLANETARY_SHIELD', 'DISABLE_PLANETARY_SHIELD')
+      expect(blocked()).toEqual([true, false])
+    },
+  )
+
+  it('keeps same-key restrictions from different source sides distinct', () => {
+    const cs = makeCombatState()
+    const attacker = withAbility(cs, 'attacker').ctx.api
+    const defender = withAbility(cs, 'defender').ctx.api
+    const blocked = () =>
+      CombatSideState.isAbilityBlocked(cs.data, 'attacker', 'BOMBARDMENT')
+
+    attacker.own.setUnitAbilityCannotBeUsed('BOMBARDMENT', 'PLANETARY_SHIELD')
+    defender.opponent.setUnitAbilityCannotBeUsed(
+      'BOMBARDMENT',
+      'PLANETARY_SHIELD',
+    )
+    attacker.own.setUnitAbilityLost('PLANETARY_SHIELD', 'DISABLE')
+    // The attacker's own shield no longer blocks, but the defender's does.
+    expect(blocked()).toBe(true)
+
+    // Removal remains reason-based, including external effects whose
+    // cleanup runs on a different side than their application (Quietus).
+    defender.opponent.removeUnitAbilityCannotBeUsed(
+      'BOMBARDMENT',
+      'PLANETARY_SHIELD',
+    )
+    expect(blocked()).toBe(false)
+  })
+
   it('applies scoped restrictions only to units on their surface and omitted scopes globally', () => {
     const cs = makeCombatState()
     const spacePds = 'a' as UnitId

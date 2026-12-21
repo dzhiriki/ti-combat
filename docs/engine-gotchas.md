@@ -548,6 +548,16 @@ a check there too.
   `unitSurface` in place because branches share it until a movement or
   placement clones it.
 
+- **Restriction cascades follow the source side, not just the ability key.**
+  Each restriction records `sourceSide` from the calling ability context.
+  Disabling an ability invalidates only effects sourced by that side's copy;
+  scanning both sides makes a defending War Sun cancel its own Planetary
+  Shield's bombardment protection. Deduplication and cycle detection must also
+  distinguish source sides. Removal stays reason-based across source sides:
+  Quietus applies externally but cleans up from the flagship owner's side. See
+  `tests/abilities/disable-planetary-shield+planetary-shield.test.ts` and
+  `ability-api.test.ts`.
+
 - **Surface-scoped restrictions resolve to the ids on that surface.**
   `buildResolvedForSide` expands an entry with a `surfaceId` into the unit
   ids standing there (no type keys, never `'ALL'`), so type-level queries

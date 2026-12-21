@@ -383,33 +383,37 @@ function fitsFighterFastPath(
   )
 }
 
-/** Check if the ability that sourced a restriction is itself disabled.
- *  Looks across both combat sides, both layers. Visited set prevents cycles. */
+/** Check the source ability on its owner's side, not the restriction's
+ *  target or the other side's copy of that ability. Track the current
+ *  (side, ability) path to prevent cycles without conflating the copies. */
 function isSourceDisabled(
   state: CombatStateData,
-  reason: string,
+  entry: RestrictionEntry,
   visited: Set<string>,
 ): boolean {
-  if (visited.has(reason)) return false
-  visited.add(reason)
+  const { reason, sourceSide } = entry
+  const key = `${sourceSide}:${reason}`
+  if (visited.has(key)) return false
+  const restrictions = state[sourceSide].unitAbilityRestrictions
+  if (!restrictions) return false
+  visited.add(key)
 
   const ability = reason as UnitAbility
-  for (const side of ['attacker', 'defender'] as const) {
-    const restrictions = state[side].unitAbilityRestrictions
-    if (!restrictions) continue
+  for (const layer of ['lost', 'cannotBeUsed'] as const) {
+    const entries = restrictions[layer]?.[ability]
+    if (!entries || entries.length === 0) continue
 
-    for (const layer of ['lost', 'cannotBeUsed'] as const) {
-      const entries = restrictions[layer]?.[ability]
-      if (!entries || entries.length === 0) continue
-
-      // A surface-scoped entry disables its ability only on that surface,
-      // never the ability as a restriction source.
-      const hasValidEntry = entries.some(
-        e => !e.surfaceId && !isSourceDisabled(state, e.reason, visited),
-      )
-      if (hasValidEntry) return true
+    // A surface-scoped entry disables its ability only on that surface,
+    // never the ability as a restriction source.
+    const hasValidEntry = entries.some(
+      e => !e.surfaceId && !isSourceDisabled(state, e, visited),
+    )
+    if (hasValidEntry) {
+      visited.delete(key)
+      return true
     }
   }
+  visited.delete(key)
   return false
 }
 
@@ -524,7 +528,7 @@ function buildResolvedForSide(
       const entries = layerData[ability as UnitAbility]
       if (!entries) continue
       for (const entry of entries) {
-        if (isSourceDisabled(state, entry.reason, new Set())) continue
+        if (isSourceDisabled(state, entry, new Set())) continue
         addToLayer(target, ability as UnitAbility, entry)
       }
     }
@@ -582,6 +586,7 @@ function addRestrictionEntry(
   layer: 'lost' | 'cannotBeUsed',
   ability: UnitAbility,
   reason: string,
+  sourceSide: CombatSide,
   unitType?: UnitBaseType,
   category?: UnitCategory,
   surfaceId?: SurfaceId,
@@ -593,6 +598,7 @@ function addRestrictionEntry(
     entries.some(
       entry =>
         entry.reason === reason &&
+        entry.sourceSide === sourceSide &&
         entry.unitType === unitType &&
         entry.category === category &&
         entry.surfaceId === surfaceId,
@@ -600,7 +606,7 @@ function addRestrictionEntry(
   ) {
     return current
   }
-  const entry: RestrictionEntry = { reason }
+  const entry: RestrictionEntry = { reason, sourceSide }
   if (unitType) entry.unitType = unitType
   if (category) entry.category = category
   if (surfaceId) entry.surfaceId = surfaceId
@@ -1733,6 +1739,7 @@ export class CombatSideState {
     layer: 'lost' | 'cannotBeUsed',
     ability: UnitAbility,
     reason: string,
+    sourceSide: CombatSide,
     target?: UnitBaseType | UnitCategory,
     surfaceId?: SurfaceId,
   ): void {
@@ -1743,6 +1750,7 @@ export class CombatSideState {
       layer,
       ability,
       reason,
+      sourceSide,
       isCategory ? undefined : (target as UnitBaseType | undefined),
       isCategory ? (target as UnitCategory) : undefined,
       surfaceId,
