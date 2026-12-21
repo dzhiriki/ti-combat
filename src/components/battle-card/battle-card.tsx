@@ -81,6 +81,7 @@ interface BattleCardProps {
   unitPriority: { attacker: string[]; defender: string[] }
   participatingTypes: { attacker: string[]; defender: string[] }
   isComputing?: boolean
+  onRetry?: () => void
   combatMode: CombatMode
   onCombatModeChange: (mode: CombatMode) => void
   onPlanetChange: (surfaceId: SurfaceId) => void
@@ -137,6 +138,7 @@ export function BattleCard({
   unitPriority,
   participatingTypes,
   isComputing,
+  onRetry,
   combatMode,
   onCombatModeChange,
   onPlanetChange,
@@ -345,6 +347,7 @@ export function BattleCard({
           participatingTypes={participatingTypes}
           surfaces={editorMode === 'FULL' ? surfaces : undefined}
           isComputing={isComputing}
+          onRetry={onRetry}
         />
         {planetReports.map(report => (
           <CombatResultBar

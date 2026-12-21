@@ -193,7 +193,7 @@ export function CombatSimulator({
     [simulationInput, precision],
   )
 
-  const { outcomes, isComputing } = useSimulation(inputWithPrecision)
+  const { outcomes, isComputing, retry } = useSimulation(inputWithPrecision)
 
   const unitPriority = useMemo(() => {
     const key =
@@ -370,6 +370,7 @@ export function CombatSimulator({
           unitPriority={unitPriority}
           participatingTypes={participatingTypes}
           isComputing={isComputing}
+          onRetry={retry}
           combatMode={combatMode}
           onCombatModeChange={setCombatMode}
           onPlanetChange={selectPlanet}

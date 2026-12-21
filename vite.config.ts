@@ -10,6 +10,9 @@ import { combatPlugins } from './vite-plugins/combat.config.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Build the module worker alongside the page, not as a separate worker
+  // bundle. The page imports this entry's URL and shares its engine and data.
+  input: ['index.html', 'src/combat/combat.worker.ts'],
   plugins: [
     ...combatPlugins(),
     {
@@ -42,7 +45,7 @@ export default defineConfig({
       },
     }),
   ],
-  worker: { plugins: combatPlugins },
+  worker: { format: 'es', plugins: combatPlugins },
   experimental: {
     // Bundling helps browser development but adds overhead to Vitest.
     bundledDev: process.env.VITEST !== 'true',

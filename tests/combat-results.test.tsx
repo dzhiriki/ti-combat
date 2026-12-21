@@ -11,7 +11,7 @@ import { getPlanetReports } from '@/utils/get-planet-reports'
 const P1 = 'planet-1' as SurfaceId
 const P2 = 'planet-2' as SurfaceId
 
-function render(outcomes: CombatOutcome[]) {
+function render(outcomes: CombatOutcome[] | null) {
   const setup = new CombatSetup('FULL')
   setup.setCombatMode('GROUND')
   setup.addPlanet()
@@ -30,9 +30,10 @@ function render(outcomes: CombatOutcome[]) {
       surfaceSelections={setup.surfaceSelections}
       attackerConfig={setup.getUnitConfig('attacker')}
       defenderConfig={setup.getUnitConfig('defender')}
-      combatResult={getCombatResult(outcomes)}
+      combatResult={outcomes && getCombatResult(outcomes)}
       outcomes={outcomes}
-      planetReports={getPlanetReports(outcomes, setup.surfaces)}
+      onRetry={outcomes === null ? noop : undefined}
+      planetReports={outcomes ? getPlanetReports(outcomes, setup.surfaces) : []}
       unitPriority={{ attacker: [], defender: [] }}
       participatingTypes={{ attacker: [], defender: [] }}
       combatMode={setup.combatMode}
@@ -65,6 +66,14 @@ const outcome = (
 })
 
 describe('combat results', () => {
+  it('offers a retry instead of displaying a draw on worker failure', () => {
+    const html = render(null)
+
+    expect(html).toContain('>Retry<')
+    expect(html).not.toContain('>Draw<')
+    expect(html).not.toContain('>Detailed<')
+  })
+
   it('shows a combined bar and one bar per invaded planet', () => {
     const html = render([
       outcome('draw', { [P1]: 'attacker', [P2]: 'defender' }),

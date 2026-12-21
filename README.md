@@ -31,9 +31,10 @@ npm run analyze  # build and generate interactive bundle reports
 npm run preview  # preview the production build locally
 ```
 
-Open `bundle-analysis/app.html` to explore JavaScript module sizes before
+Open `bundle-analysis/app.html` to explore the entire JavaScript build before
 minification, including gzip and Brotli estimates. `bundle-analysis/worker.html`
-breaks down the inline combat worker already counted in the app. Use Vite’s
+shows the combat worker chunk, which the page also imports for the engine
+and game data. Its size is already included in the app report. Use Vite’s
 terminal output for final minified file sizes.
 
 ## Project structure

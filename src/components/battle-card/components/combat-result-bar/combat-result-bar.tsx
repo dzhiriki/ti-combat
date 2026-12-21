@@ -25,6 +25,7 @@ interface CombatResultBarProps {
   participatingTypes: UnitPriority
   surfaces?: readonly SurfaceDefinition[]
   isComputing?: boolean
+  onRetry?: () => void
 }
 
 export function CombatResultBar({
@@ -36,8 +37,27 @@ export function CombatResultBar({
   participatingTypes,
   surfaces,
   isComputing,
+  onRetry,
 }: CombatResultBarProps) {
   const [showDetailed, setShowDetailed] = useState(false)
+
+  if (onRetry) {
+    return (
+      <div className={styles.wrapper}>
+        <div className={styles.emptyState} role="alert">
+          Simulation failed.
+        </div>
+        <button
+          type="button"
+          className={styles.detailedButton}
+          onClick={onRetry}
+        >
+          Retry
+        </button>
+      </div>
+    )
+  }
+
   const segments = buildSegments(result, drawLabel)
 
   return (

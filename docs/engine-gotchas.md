@@ -525,6 +525,14 @@ a check there too.
   `ensureOwnInvokes(side)` before inserting or sorting. Replacing an array
   in `_allInvokes` leaves the opposite side shared.
 
+- **The page and worker share a production entry.** Keep `combat.worker.ts`
+  in Vite's `input` list: the page imports its `import.meta.url` and starts
+  the same chunk as a module worker. Register `onmessage` only in the worker
+  and keep the entry's imports free of DOM side effects. Bundled dev injects
+  page-only HMR code, so `useSimulation` uses Vite's `?worker&url` there.
+  Keep that import dynamic and dev-only: a static worker import can emit a
+  second copy of the engine even if the constructor is never called.
+
 - **Vite infers independent hit assignment.** `CombatRoundCache` can resolve
   a normal combat round once per side and incoming hit count. The build
   plugin checks the guard, effect and local helpers in static invokes.

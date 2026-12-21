@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 
 import type { CombatOutcome } from '@/combat'
-import CombatWorker from '@/combat/combat.worker?worker&inline'
+import { combatWorkerUrl } from '@/combat/combat.worker'
 import type { SimulationInput } from '@/hooks/combat-setup'
+
+// Bundled dev injects the page's HMR runtime into regular entries. Use Vite's
+// worker pipeline there, but let production reuse the already-loaded module.
+const workerUrl = import.meta.env.DEV
+  ? (await import('@/combat/combat.worker.ts?worker&url')).default
+  : combatWorkerUrl
 
 const DEBOUNCE_MS = 0
 
 export function useSimulation(input: SimulationInput | null): {
   outcomes: CombatOutcome[] | null
   isComputing: boolean
+  retry?: () => void
 } {
   const [state, setState] = useState<{
     outcomes: CombatOutcome[] | null
@@ -16,16 +23,15 @@ export function useSimulation(input: SimulationInput | null): {
   }>({ outcomes: null, forInput: null })
   const workerRef = useRef<Worker | null>(null)
   const busyRef = useRef(false)
-  const pendingInputRef = useRef<SimulationInput | null>(null)
+  const failed =
+    input !== null && state.forInput === input && state.outcomes === null
 
   useEffect(() => {
+    if (failed) return
     if (input === null) {
-      if (workerRef.current) {
-        workerRef.current.terminate()
-        workerRef.current = null
-      }
+      workerRef.current?.terminate()
+      workerRef.current = null
       busyRef.current = false
-      pendingInputRef.current = null
       return
     }
 
@@ -38,30 +44,32 @@ export function useSimulation(input: SimulationInput | null): {
         busyRef.current = false
       }
 
-      let worker = workerRef.current
-      if (!worker) {
-        // Keep the worker available offline even before precaching finishes.
-        worker = new CombatWorker()
-        worker.onmessage = (e: MessageEvent<CombatOutcome[]>) => {
-          console.timeEnd('useSimulation')
-          const forInput = pendingInputRef.current
-          busyRef.current = false
-          pendingInputRef.current = null
-          setState({ outcomes: e.data, forInput })
+      const worker =
+        workerRef.current ?? new Worker(workerUrl, { type: 'module' })
+      workerRef.current = worker
+      const finish = (outcomes: CombatOutcome[] | null) => {
+        if (workerRef.current !== worker) return
+        console.timeEnd('useSimulation')
+        busyRef.current = false
+        if (outcomes === null) {
+          worker.terminate()
+          workerRef.current = null
         }
-        workerRef.current = worker
+        setState({ outcomes, forInput: input })
       }
+      worker.onmessage = (e: MessageEvent<CombatOutcome[]>) => finish(e.data)
+      // A first visit can lose connectivity before the PWA caches the worker.
+      worker.onerror = () => finish(null)
 
       console.time('useSimulation')
       busyRef.current = true
-      pendingInputRef.current = input
       worker.postMessage(input)
     }, DEBOUNCE_MS)
 
     return () => {
       clearTimeout(timer)
     }
-  }, [input])
+  }, [input, failed])
 
   useEffect(
     () => () => {
@@ -80,5 +88,8 @@ export function useSimulation(input: SimulationInput | null): {
   return {
     outcomes: state.outcomes,
     isComputing: state.forInput !== input,
+    retry: failed
+      ? () => setState({ outcomes: null, forInput: null })
+      : undefined,
   }
 }

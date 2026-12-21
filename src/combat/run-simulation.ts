@@ -5,9 +5,8 @@ import { CombatEngine } from './combat-engine'
 import { CombatState } from './combat-state'
 
 /**
- * The simulation worker's job, kept out of the worker so tests can call it:
- * the worker binds `self.onmessage` on import, which a no-isolate test run
- * does once per thread, not once per file.
+ * Run the worker's job directly in tests without a worker global or message
+ * handler.
  */
 export function runSimulation({ precision, ...input }: SimulationInput) {
   const combatState = CombatState.forSimulation({
