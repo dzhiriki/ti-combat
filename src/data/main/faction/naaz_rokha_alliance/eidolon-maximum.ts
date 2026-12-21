@@ -15,6 +15,7 @@ export const eidolonMaximum: Ability = {
     // Modify all mechs to Eidolon Maximum form: combat [4, 4]
     ctx.api.own.modifyUnitType('MECH', {
       CATEGORIES: ['GROUND_FORCES', 'SHIPS'],
+      FLEET_POOL_COST: 1,
       UNIT_ABILITY_HIT_IMMUNE: true,
       COMBAT: [4, 4, stats.COMBAT![2] ?? 0],
     })
