@@ -496,6 +496,11 @@ a check there too.
   BOMBARDMENT script re-activates the first planet afterwards; Planetary
   Shield re-checks the active planet before every bombardment roll.
 
+- **Committed fighters return one planet at a time.** `returnCommittedFighters`
+  clears the ground-force grant for fighters on the active planet and those
+  held back in space. Fighters on later planets need the grant to participate
+  in their own combat. See `tests/engine/unit-participation.test.ts`.
+
 - **"On this planet" effects must not be side-wide.** With several planets a
   blanket restriction or config change leaks into the other planets' combats.
   Restrict the units standing on the planet with a surface-scoped restriction

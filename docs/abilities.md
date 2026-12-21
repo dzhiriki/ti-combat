@@ -542,11 +542,10 @@ they are not a separate category. Base types and variants remain unchanged.
 Alastor snapshots its chosen ground forces and grants them `SHIPS`; Z-Grav
 Eidolon grants `SHIPS` to the mechs in the space area when it flips, because
 it is a ship only there (changing the mech's `CATEGORIES` would make every mech
-a ship). Matriarch
-and Morphwing grant `GROUND_FORCES` to the fighters in space at commitment;
-the engine lands them on the active planet with the native ground forces and
-returns them to space at completion. Later reinforcements do not inherit these
-grants.
+a ship). Matriarch and Morphwing grant `GROUND_FORCES` to the fighters in
+space at commitment. Commit Ground Forces can split them between planets.
+Each fighter returns to space when its own planet resolves. Fighters on later
+planets keep their grants, and later reinforcements do not inherit them.
 
 Setup sees these effects only through `declareChanges` (see
 [Setup changes](#setup-changes)), which shapes possible setup options such as

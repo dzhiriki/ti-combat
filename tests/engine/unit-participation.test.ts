@@ -4,6 +4,7 @@ import {
   cloneStateForBranch,
   CombatSideState,
   CombatState,
+  makeUnitLocator,
   type Ability,
   type AbilityCallContext,
   type MetaPhase,
@@ -20,6 +21,7 @@ import {
 } from '@/types'
 
 import { combatTest, unitsByBaseType } from '../utils/combat-test'
+import { PLANET_1, PLANET_2, TWO_PLANET_INVASION } from '../utils/surface-units'
 
 function apiFor(cs: CombatState) {
   const ctx = new AbilityContext('attacker', cs.params)
@@ -312,10 +314,73 @@ describe('ability selections are snapshots of units', () => {
     ).toBe(false)
   })
 
-  it.each([
+  const fighterCommitments = [
     ['Matriarch', 'TI4', 'NAALU_COLLECTIVE', {}],
     ['Morphwing', 'TF', 'AVARICE_REX', { TF_UPGRADE_MORPHWING: true }],
-  ] as const)(
+  ] as const
+
+  it.each(fighterCommitments)(
+    '%s returns each fighter only after its own planet resolves',
+    (_name, system, faction, abilities) => {
+      const t = combatTest({
+        ...TWO_PLANET_INVASION,
+        system,
+        attacker: {
+          faction,
+          units: {},
+          placements: {
+            [SPACE_SURFACE_ID]: { FLAGSHIP: 1, FIGHTER: 3, INFANTRY: 2 },
+          },
+          abilities: {
+            ...abilities,
+            COMMIT_GROUND_FORCES: {
+              units: [
+                [makeUnitLocator('FIGHTER', PLANET_1), 1],
+                [makeUnitLocator('FIGHTER', PLANET_2), 1],
+                [makeUnitLocator('FIGHTER', SPACE_SURFACE_ID), 1],
+                [makeUnitLocator('INFANTRY', PLANET_1), 1],
+                [makeUnitLocator('INFANTRY', PLANET_2), 1],
+              ],
+            },
+          },
+        },
+        defender: {
+          faction,
+          units: {},
+          placements: {
+            [PLANET_1]: { INFANTRY: 1 },
+            [PLANET_2]: { INFANTRY: 1 },
+          },
+        },
+      })
+
+      t.advanceTo('GROUND_COMBAT')
+      const fighters = unitsByBaseType(t.state.attacker).FIGHTER!
+      const fighterPlanets = () =>
+        fighters
+          .map(id => t.state.attacker.unitSurface[id])
+          .filter(surface => surface !== SPACE_SURFACE_ID)
+      expect(fighters).toHaveLength(3)
+      expect(fighterPlanets().sort()).toEqual([PLANET_1, PLANET_2])
+
+      t.advanceRound({ defender: 1 })
+      expect(t.dicePool().attacker.FIGHTER).toHaveLength(1)
+      expect(fighterPlanets()).toEqual([PLANET_2])
+
+      t.advanceTo('GROUND_COMBAT')
+      t.advanceRound({ defender: 1 })
+      expect(t.dicePool().attacker.FIGHTER).toHaveLength(1)
+      expect(t.state.invasion?.results).toEqual(['attacker', 'attacker'])
+      expect(fighterPlanets()).toEqual([])
+      for (const id of fighters) {
+        expect(isUnitCategory(t.state.attacker, id, 'GROUND_FORCES')).toBe(
+          false,
+        )
+      }
+    },
+  )
+
+  it.each(fighterCommitments)(
     '%s returns selected survivors after the flagship dies, leaving new fighters alone',
     (_name, system, faction, abilities) => {
       let later: UnitId

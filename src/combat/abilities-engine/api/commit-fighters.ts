@@ -4,8 +4,8 @@ import { CombatSideState } from '../../combat-side-state/combat-side-state'
 import type { CombatStateData } from '../../combat-state/types'
 import type { AbilityCallContext } from '../types'
 
-/** Matriarch/Morphwing: fighters in space join the invasion as ground forces.
- *  `_commitUnits` lands them on the planet with the native ground forces. */
+/** Matriarch and Morphwing let Commit Ground Forces split fighters in
+ *  space between planets alongside the native ground forces. */
 export function commitFighters(ctx: AbilityCallContext): void {
   const fighters = ctx.api.own.system
     .getUnits('FIGHTER', { includeVariants: true })
@@ -13,8 +13,8 @@ export function commitFighters(ctx: AbilityCallContext): void {
   ctx.api.own.grantCategory(fighters, 'GROUND_FORCES')
 }
 
-/** Return committed fighters to space once combat ends, even if their source
- *  died. Returns the sides whose units moved, so callers resync only those. */
+/** Return this planet's fighters to space even if their source died.
+ *  Fighters on other planets keep their grant until their own combat ends. */
 export function returnCommittedFighters(state: CombatStateData): CombatSide[] {
   const moved: CombatSide[] = []
   for (const sideKey of ['attacker', 'defender'] as const) {
@@ -25,6 +25,10 @@ export function returnCommittedFighters(state: CombatStateData): CombatSide[] {
     const returning: UnitId[] = []
     for (const id in grants) {
       if (grants[id] !== 'GROUND_FORCES') continue
+      // Fighters held back in space also received the temporary grant.
+      const surface = side.unitSurface[id]
+      if (surface !== state.activeSurfaceId && surface !== SPACE_SURFACE_ID)
+        continue
       returning.push(id as UnitId)
       delete next[id]
     }
