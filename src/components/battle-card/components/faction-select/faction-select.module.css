@@ -5,7 +5,6 @@
   font-size: var(--text-sm);
   letter-spacing: 0.025em;
   transition: all 0.15s;
-  font-family: var(--font-heading);
   color: var(--color-text-main);
   background: var(--color-background-input-field);
   border: 1px solid var(--color-border-main);
@@ -70,7 +69,6 @@
     color 0.15s,
     background-color 0.15s,
     border-color 0.15s;
-  font-family: var(--font-heading);
 
   &:hover {
     background: var(--color-accent-20);

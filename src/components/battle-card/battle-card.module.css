@@ -50,7 +50,6 @@
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  font-family: var(--font-heading);
 }
 
 .unitRows {
@@ -112,7 +111,6 @@
   margin: 0;
   color: var(--color-text-main);
   text-align: center;
-  font-family: var(--font-heading);
   font-size: var(--text-sm);
   font-weight: bold;
   letter-spacing: 0.08em;
@@ -137,7 +135,6 @@
   font-size: var(--text-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  font-family: var(--font-heading);
   color: var(--color-text-muted);
 }
 
@@ -154,20 +151,11 @@
   gap: var(--space-1);
 }
 
-.price {
-  color: var(--color-text-main);
-  text-align: center;
-  margin: 0;
-  font-family: var(--font-heading);
-  font-size: calc(var(--control-size) / 2);
-  font-variant-numeric: tabular-nums;
-}
-
+.price,
 .amount {
   color: var(--color-text-main);
   text-align: center;
   margin: 0;
-  font-family: var(--font-heading);
   font-size: calc(var(--control-size) / 2);
   font-variant-numeric: tabular-nums;
 }

@@ -2,9 +2,14 @@
   box-sizing: border-box;
 }
 
+body,
+button,
+input {
+  font-family: var(--font-body);
+}
+
 body {
   margin: 0;
-  font-family: var(--font-body);
   background-color: var(--color-background-main);
 }
 
@@ -170,7 +175,6 @@ body {
   font-size: var(--text-lg);
   font-weight: 400;
   letter-spacing: 0.025em;
-  font-family: var(--font-heading);
   color: var(--color-text-muted);
 
   @media (width < 500px) {

@@ -6,7 +6,6 @@
   margin: 0 0 var(--space-2);
   color: var(--color-text-main);
   text-align: center;
-  font-family: var(--font-heading);
   font-size: var(--text-sm);
   font-weight: bold;
   letter-spacing: 0.08em;
@@ -27,7 +26,6 @@
 
 .emptyStateText {
   letter-spacing: 0.025em;
-  font-family: var(--font-heading);
 }
 
 .resultBar {
@@ -69,7 +67,6 @@
   font-size: var(--text-lg);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  font-family: var(--font-heading);
 }
 
 .label {
@@ -77,7 +74,6 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
   opacity: 70%;
-  font-family: var(--font-heading);
 }
 
 .loading {
@@ -134,7 +130,6 @@
     color 0.15s,
     background-color 0.15s,
     border-color 0.15s;
-  font-family: var(--font-heading);
   color: var(--color-text-muted);
   background: var(--color-background-surface);
   border: 1px solid var(--color-border-main);
