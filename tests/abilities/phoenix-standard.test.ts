@@ -1,8 +1,57 @@
 import { describe, expect, it } from 'vitest'
 
 import { combatTest } from '../utils/combat-test'
+import {
+  getSurfaceUnitIds,
+  PLANET_1,
+  PLANET_2,
+  TWO_PLANET_INVASION,
+} from '../utils/surface-units'
 
 describe('PHOENIX_STANDARD', () => {
+  it.each([1, 2])(
+    'galvanizes one survivor per combat while tokens remain (starting with %i)',
+    reinforcementTokens => {
+      const t = combatTest({
+        ...TWO_PLANET_INVASION,
+        attacker: {
+          faction: 'LAST_BASTION',
+          units: {},
+          placements: {
+            [PLANET_1]: { INFANTRY: 2 },
+            [PLANET_2]: { INFANTRY: 2 },
+          },
+          abilities: {
+            PHOENIX_STANDARD: true,
+            PRE_GALVANIZED: { reinforcementTokens },
+          },
+        },
+        defender: {
+          faction: 'ARBOREC',
+          units: {},
+          placements: {
+            [PLANET_1]: { INFANTRY: 1 },
+            [PLANET_2]: { INFANTRY: 1 },
+          },
+        },
+      })
+
+      t.advanceTo('COMPLETE', { defender: 1 })
+
+      const side = t.state.attacker
+      const survivors = (planet: typeof PLANET_1) =>
+        getSurfaceUnitIds(side, planet)
+          .map(id => side.unitType[id])
+          .sort()
+      expect(survivors(PLANET_1)).toEqual(['INFANTRY', 'INFANTRY:Galvanized'])
+      expect(survivors(PLANET_2)).toEqual([
+        'INFANTRY',
+        reinforcementTokens === 2 ? 'INFANTRY:Galvanized' : 'INFANTRY',
+      ])
+      expect(side.abilities.PRE_GALVANIZED.reinforcementTokens).toBe(0)
+    },
+  )
+
   it('galvanizes a surviving cruiser at end of space combat', () => {
     const t = combatTest({
       mode: 'SPACE',

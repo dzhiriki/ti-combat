@@ -29,7 +29,7 @@ export const phoenixStandard: Ability<Params> = {
   }),
   params: {
     isEnabled: false,
-    uses: 1,
+    uses: Infinity,
     spaceUnitPriority: declareParam({
       default: [],
       source: 'SHIPS',
