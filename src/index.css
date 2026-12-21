@@ -1,7 +1,7 @@
 :root {
   /* Fonts */
   --font-body: 'Rajdhani', sans-serif;
-  --font-secondary: 'Source Sans 3', sans-serif;
+  --font-secondary: 'Segoe UI', roboto, 'Helvetica Neue', arial, sans-serif;
   --font-mono: ui-monospace, sfmono-regular, menlo, monaco, consolas, monospace;
 
   /* Spacing scale */
