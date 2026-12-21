@@ -35,6 +35,7 @@ export const vosHollow: Ability<Params> = {
   invoke: [
     {
       timing: 'AFTER_DESTROY',
+      context: 'SPACE_COMBAT',
       external: true,
       isCallable: (params, ctx, ids) => {
         const ownDestroyedShips = collectOwnDestroyedShipTypes(ctx, ids)

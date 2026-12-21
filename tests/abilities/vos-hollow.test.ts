@@ -3,6 +3,46 @@ import { describe, expect, it } from 'vitest'
 import { combatTest } from '../utils/combat-test'
 
 describe.forEachSide('VOS_HOLLOW', () => {
+  it('stays ready when Space Cannon Offense destroys the last ship before combat', () => {
+    const t = combatTest({
+      mode: 'SPACE',
+      attacker: { faction: 'ARBOREC', units: { CRUISER: 1, PDS: 1 } },
+      defender: {
+        faction: 'OBSIDIAN',
+        units: { CRUISER: 1 },
+        abilities: { VOS_HOLLOW: true },
+      },
+    })
+
+    t.advanceTo('COMPLETE', { defender: 1 })
+
+    expect(t.defender.units.CRUISER).toBeUndefined()
+    expect(t.attacker.units.CRUISER).toHaveLength(1)
+    expect(t.state.defender.abilities.VOS_HOLLOW.uses).toBe(1)
+    expect(t.abilityLog('VOS_HOLLOW')).toHaveLength(0)
+  })
+
+  it('can still retaliate in combat after losing a matching ship to Space Cannon Offense', () => {
+    const t = combatTest({
+      mode: 'SPACE',
+      attacker: { faction: 'ARBOREC', units: { CRUISER: 1, PDS: 1 } },
+      defender: {
+        faction: 'ARBOREC',
+        units: { CRUISER: 2 },
+        abilities: { VOS_HOLLOW: true },
+      },
+    })
+
+    t.advanceTo('SPACE_COMBAT', { defender: 1 })
+    expect(t.defender.units.CRUISER).toHaveLength(1)
+    expect(t.attacker.units.CRUISER).toHaveLength(1)
+    expect(t.state.defender.abilities.VOS_HOLLOW.uses).toBe(1)
+
+    t.advanceRound({ defender: 1 })
+    expect(t.attacker.units.CRUISER).toBeUndefined()
+    expect(t.state.defender.abilities.VOS_HOLLOW.uses).toBe(0)
+  })
+
   it('destroys opponent ship of same type when own ship is destroyed', () => {
     const t = combatTest({
       mode: 'SPACE',
