@@ -92,7 +92,7 @@ export const neutral: Faction = {
     MECH: {
       BASE: {
         COST: 2,
-        COMBAT: [2, 1],
+        COMBAT: [6, 1],
         CAPACITY_COST: 1,
         MOVE: null,
         CAPACITY: null,
