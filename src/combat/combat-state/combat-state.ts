@@ -367,6 +367,9 @@ export class CombatState {
    *  cascades drain first so reactions can restore a force before the check. */
   queuePhaseEndCheck(phase: MetaPhase[]): void {
     if (this.data.winnerSide !== undefined || !inCombatPhase(phase)) return
+    // Hit assignment already checks for survivors after both pools drain.
+    // An earlier check can discard hits from a sacrificed or destroyed unit.
+    if (this.data.attacker.hitPool || this.data.defender.hitPool) return
     const check: PhaseStep = {
       kind: 'method',
       fn: CombatState.prototype._endCombatPhaseIfSideMissing,

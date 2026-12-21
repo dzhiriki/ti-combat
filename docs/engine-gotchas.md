@@ -219,6 +219,12 @@ a check there too.
   before participant loss is evaluated. Parking must compare the actual next
   step (`peekStep`), not merely the next timing (`currentStep`).
 
+- **Hit assignment checks for survivors after both hit pools drain.**
+  While either pool exists, `queuePhaseEndCheck` must leave that check
+  to the assignment script. An earlier check can discard the hit from
+  sacrificing Yin's last ship or hits already produced by a unit destroyed
+  by Direct Hit or Spark. See `tests/engine/pending-hits.test.ts`.
+
 - **A blanket restriction stops being blanket once anything is immune to
   it.** `setUnitAbilityRestrictionImmunity(reason, unitType)` makes a
   target-less restriction resolve into the concrete unit types present
