@@ -4,26 +4,32 @@ import type { UnitBaseType } from '@/types'
 import type { SideApi } from './ability-api'
 import { collectFreeCargo } from './collect-free-cargo'
 
-interface FleetEntry {
+interface UnitCost {
   count: number
   cost: number
+}
+
+interface FleetEntry extends UnitCost {
   type: UnitBaseType
   capacityCost: number
 }
 
 /** Both limits apply to units physically in space, including nonparticipants.
  *  Cargo without a fleet pool option gets first claim on ship capacity. */
-export function getCapacityUsage(api: SideApi) {
-  const free = collectFreeCargo(api, api.surface)
+export function getCapacityUsage(api: SideApi, { duringCombat = false } = {}) {
+  const free = duringCombat ? undefined : collectFreeCargo(api, api.surface)
+  const cargo = new Map<UnitBaseType, UnitCost>()
   const fleet: FleetEntry[] = []
   let capacity = 0
   let used = 0
   for (const type of api.surface.getUnitTypes()) {
     const stats = api.getUnitStats(type)
     if (!stats) continue
+    // No transport limits apply until combat ends. New ships still cost supply.
+    if (duringCombat && stats.CAPACITY_COST != null) continue
     const count = api.surface.countUnits(type, { includeVariants: true })
     if (stats.CAPACITY_COST == null) capacity += (stats.CAPACITY ?? 0) * count
-    if (free.has(type)) continue
+    if (free?.has(type)) continue
     if (stats.FLEET_POOL_COST != null) {
       fleet.push({
         type,
@@ -32,6 +38,7 @@ export function getCapacityUsage(api: SideApi) {
         capacityCost: stats.CAPACITY_COST ?? 0,
       })
     } else if (stats.CAPACITY_COST != null) {
+      cargo.set(type, { count, cost: stats.CAPACITY_COST })
       used += stats.CAPACITY_COST * count
     }
   }
@@ -57,5 +64,5 @@ export function getCapacityUsage(api: SideApi) {
     }
     fleetUsed += ship.count * ship.cost
   }
-  return { capacity, used, fleet, fleetUsed }
+  return { capacity, used, cargo, fleet, fleetUsed }
 }

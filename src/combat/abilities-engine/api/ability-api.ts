@@ -516,7 +516,7 @@ export class SideApi {
       // configured UNIT_PRIORITY governs hit assignment for the new units.
       abilitiesParams.combatState.resyncParticipating(this._side)
     }
-    enforceFleetPool(this)
+    enforceFleetPool(this, this._ctx.phaseStack?.includes('SPACE_COMBAT'))
     return placed as Record<UnitType, UnitId[]>
   }
 

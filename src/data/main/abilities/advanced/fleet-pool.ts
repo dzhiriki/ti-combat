@@ -1,4 +1,8 @@
-import { type Ability, enforceFleetPool } from '@/combat'
+import {
+  type Ability,
+  type AbilityCallContext,
+  enforceFleetPool,
+} from '@/combat'
 import { declareParam } from '@/combat/abilities-engine/declare-param'
 import type { UnitList } from '@/types'
 
@@ -36,9 +40,12 @@ export const fleetPool: Ability<Params> = {
   invoke: [
     {
       timing: 'PREPARE',
-      call: ctx => {
-        enforceFleetPool(ctx.api.own)
-      },
+      call: checkFleetPool,
+    },
+    {
+      timing: 'CLEANUP',
+      context: ['SPACE_COMBAT', 'SPACE_CANNON_OFFENSE'],
+      call: checkFleetPool,
     },
   ],
   uiConfig: ctx => [
@@ -57,4 +64,11 @@ export const fleetPool: Ability<Params> = {
       items: ctx.api.own.getUnitVariantsOptions('shipPriority'),
     },
   ],
+}
+
+function checkFleetPool(ctx: AbilityCallContext) {
+  // With both limits enabled, CAPACITY resolves them together in order.
+  if (!ctx.api.own.getAbilityConfig('CAPACITY')?.isEnabled) {
+    enforceFleetPool(ctx.api.own)
+  }
 }

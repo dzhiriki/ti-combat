@@ -9,6 +9,31 @@ import { combatTest } from '../utils/combat-test'
 import { hitOrderUnits, setAbility } from '../utils/setup-options'
 
 describe.forEachSide('SLEEPER_CELL', () => {
+  it('does not remove stranded Fighter II units when a ship is placed during combat', () => {
+    const t = combatTest({
+      mode: 'SPACE',
+      attacker: {
+        faction: 'MENTAK_COALITION',
+        units: { CARRIER: 1, FIGHTER: 4 },
+        upgrades: ['FIGHTER'],
+        abilities: {
+          SLEEPER_CELL: true,
+          CAPACITY: true,
+          FLEET_POOL: { isEnabled: true, fleetPool: 1 },
+          UNIT_PRIORITY: { spaceUnitPriority: [['CARRIER'], ['FIGHTER']] },
+        },
+      },
+      defender: { faction: 'ARBOREC', units: { CRUISER: 2 } },
+    })
+
+    t.advanceTo('SPACE_COMBAT')
+    t.advanceRound({ attacker: 1, defender: 1 })
+
+    expect(t.attacker.units.CARRIER).toBeUndefined()
+    expect(t.attacker.units.CRUISER).toHaveLength(1)
+    expect(t.attacker.units.FIGHTER).toHaveLength(4)
+  })
+
   it('places a copy of each destroyed opponent ship', () => {
     const t = combatTest({
       mode: 'SPACE',

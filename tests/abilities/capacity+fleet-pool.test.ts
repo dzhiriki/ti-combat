@@ -3,6 +3,85 @@ import { describe, expect, it } from 'vitest'
 import { combatTest } from '../utils/combat-test'
 
 describe.forEachSide('CAPACITY + FLEET_POOL', () => {
+  it.each([
+    ['ARBOREC', true, 1],
+    ['ARBOREC', false, 1],
+    ['NAALU_COLLECTIVE', true, 2],
+  ] as const)(
+    'rechecks %s fleet supply after Space Cannon removes the carrier (capacity enabled %s)',
+    (faction, capacity, survivors) => {
+      const t = combatTest({
+        mode: 'SPACE',
+        attacker: {
+          faction,
+          units: { CARRIER: 1, FIGHTER: 4 },
+          upgrades: ['FIGHTER'],
+          abilities: {
+            CAPACITY: capacity,
+            FLEET_POOL: { isEnabled: true, fleetPool: 1 },
+            UNIT_PRIORITY: { spaceUnitPriority: [['CARRIER'], ['FIGHTER']] },
+          },
+        },
+        defender: { faction: 'ARBOREC', units: { PDS: 1, CRUISER: 1 } },
+      })
+
+      expect(t.attacker.units.FIGHTER).toHaveLength(4)
+      t.advanceTo('SPACE_COMBAT', { attacker: 1 })
+      expect(t.attacker.units.CARRIER).toBeUndefined()
+      expect(t.attacker.units.FIGHTER).toHaveLength(survivors)
+    },
+  )
+
+  it('rechecks cargo and fleet supply when the fleet limit removes a carrier at setup', () => {
+    const t = combatTest({
+      mode: 'SPACE',
+      attacker: {
+        faction: 'ARBOREC',
+        units: { CRUISER: 1, CARRIER: 1, FIGHTER: 3, INFANTRY: 1 },
+        upgrades: ['FIGHTER'],
+        abilities: {
+          CAPACITY: true,
+          FLEET_POOL: {
+            isEnabled: true,
+            fleetPool: 1,
+            shipPriority: [['CRUISER'], ['FIGHTER'], ['CARRIER']],
+          },
+        },
+      },
+      defender: { faction: 'ARBOREC', units: { CRUISER: 1 } },
+    })
+
+    expect(t.attacker.units.CRUISER).toHaveLength(1)
+    expect(t.attacker.units.CARRIER).toBeUndefined()
+    expect(t.attacker.units.FIGHTER).toBeUndefined()
+    expect(t.attacker.units.INFANTRY).toBeUndefined()
+  })
+
+  it('rechecks unlisted Morphwings when the fleet limit removes A Strangled Whisper', () => {
+    const t = combatTest({
+      system: 'TF',
+      mode: 'SPACE',
+      attacker: {
+        faction: 'SICKENING_LURCH',
+        units: { FLAGSHIP: 1, CRUISER: 1, FIGHTER: 3 },
+        abilities: {
+          TF_UPGRADE_MORPHWING: true,
+          CAPACITY: true,
+          FLEET_POOL: {
+            isEnabled: true,
+            fleetPool: 1,
+            shipPriority: [['CRUISER'], ['FLAGSHIP']],
+          },
+        },
+      },
+      defender: { faction: 'AVARICE_REX', units: { CRUISER: 1 } },
+    })
+
+    expect(t.attacker.units.CRUISER).toHaveLength(1)
+    expect(t.attacker.units.FLAGSHIP).toBeUndefined()
+    expect(t.attacker.units.FIGHTER).toBeUndefined()
+  })
+
   it('excess beyond capacity overflows to fleet pool', () => {
     const t = combatTest({
       mode: 'SPACE',
@@ -103,7 +182,7 @@ describe.forEachSide('CAPACITY + FLEET_POOL', () => {
     expect(t.attacker.units.FIGHTER).toHaveLength(4)
   })
 
-  it('does not check capacity during combat rounds', () => {
+  it('defers fighter overflow during combat and enforces it after the last round', () => {
     const t = combatTest({
       mode: 'SPACE',
       attacker: {
@@ -138,21 +217,24 @@ describe.forEachSide('CAPACITY + FLEET_POOL', () => {
 
     expect(t.attacker.units.CARRIER).toBeUndefined()
     expect(t.attacker.units.FIGHTER).toHaveLength(4)
+
+    t.advanceRound({ defender: 2 })
+    expect(t.isFinished()).toBe(true)
+    expect(t.attacker.units.FIGHTER).toHaveLength(2)
   })
 
-  it('capacity disabled: fighters do not count against fleet pool', () => {
+  it('uses printed capacity for fleet supply even with cargo removal disabled', () => {
     const t = combatTest({
       mode: 'SPACE',
       attacker: {
         faction: 'NAALU_COLLECTIVE',
-        // Capacity disabled = infinite → all fighters fit → 0 fleet pool cost
-        // Fleet pool: carrier(1) only → 1 ≤ 3 → all survive
+        // Four ride on the carrier. Two more share one fleet slot.
         units: { CARRIER: 1, FIGHTER: 6 },
         upgrades: ['FIGHTER'],
         abilities: {
           FLEET_POOL: {
             isEnabled: true,
-            fleetPool: 3,
+            fleetPool: 2,
             shipPriority: [['CARRIER'], ['FIGHTER']],
           },
         },

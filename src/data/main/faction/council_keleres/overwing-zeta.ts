@@ -1,6 +1,6 @@
 import { z } from 'zod/mini'
 
-import { type Ability, declareParam } from '@/combat'
+import { type Ability, declareParam, getCapacityUsage } from '@/combat'
 import type { UnitBaseType, UnitList, UnitType } from '@/types'
 import { UnitListNumberSchema } from '@/types'
 
@@ -56,18 +56,9 @@ export const overwingZeta: Ability<Params> = {
         if (params.strategy === 'ENOUGH_FLEET_POOL') {
           const config = ctx.api.own.getAbilityConfig('FLEET_POOL')
           if (!config?.isEnabled) return true
-          const fleetPool = config.fleetPool as number
-
-          // Sum current fleet pool cost
-          let currentCost = 0
-          for (const baseType of ctx.api.own.participating.getUnitTypes()) {
-            const stats = ctx.api.own.getUnitStats(baseType)
-            if (typeof stats?.FLEET_POOL_COST !== 'number') continue
-            const count = ctx.api.own.participating.countUnits(baseType, {
-              includeVariants: true,
-            })
-            currentCost += count * stats.FLEET_POOL_COST
-          }
+          const { fleetUsed } = getCapacityUsage(ctx.api.own, {
+            duringCombat: true,
+          })
 
           // Sum cost of ships to place
           let addingCost = 0
@@ -78,7 +69,7 @@ export const overwingZeta: Ability<Params> = {
             }
           }
 
-          return currentCost + addingCost <= fleetPool
+          return fleetUsed + addingCost <= config.fleetPool
         }
 
         return true

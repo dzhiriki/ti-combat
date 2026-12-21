@@ -3,11 +3,12 @@ import { z } from 'zod/mini'
 import {
   type Ability,
   type AbilityCallContext,
-  collectFreeCargo,
+  enforceFleetPool,
+  getCapacityUsage,
 } from '@/combat'
 import { parseUnitLocator } from '@/combat/utils/parse-unit-locator'
 import { UNIT_TYPES } from '@/constants/units'
-import type { UnitBaseType, UnitList, UnitType } from '@/types'
+import type { UnitList, UnitType } from '@/types'
 import { UnitListSchema } from '@/types'
 
 type Params = {
@@ -72,107 +73,41 @@ export const capacity: Ability<Params> = {
   },
 }
 
-/** Compute total ship capacity for a side */
-export function computeTotalCapacity(ctx: AbilityCallContext): number {
-  const api = ctx.api.own
-  let totalCapacity = 0
-  for (const baseType of UNIT_TYPES) {
-    const stats = api.getUnitStats(baseType)
-    if (!stats || stats.CAPACITY_COST != null) continue
-    const cap = stats.CAPACITY
-    if (cap == null || cap <= 0) continue
-    // Skip zero-count types BEFORE multiplying: an infinite-capacity stat
-    // (A Strangled Whisper) times a count of 0 would poison the total with
-    // NaN once the carrier is destroyed.
-    const count = api.surface.countUnits(baseType, {
-      includeVariants: true,
-    })
-    if (count > 0) totalCapacity += cap * count
-  }
-  return totalCapacity
-}
-
 function enforceCapacity(
   ctx: AbilityCallContext,
   removePriority: UnitType[],
 ): void {
   const api = ctx.api.own
+  // Fleet removals can take away a transport. Resolve those first.
+  const { capacity, used, cargo } =
+    enforceFleetPool(api) ?? getCapacityUsage(api)
+  let excess = used - capacity
+  // Even zero-cost cargo (Aerie Sentinels) needs a capacity provider.
+  if (capacity > 0 && excess <= 0) return
 
-  const totalCapacity = computeTotalCapacity(ctx)
-  const freeCargo = collectFreeCargo(api, api.surface)
-
-  // Collect carried units (CAPACITY_COST != null). Exempt from enforcement:
-  // free cargo (a living carrier holds them free), and units with a fleet
-  // pool fallback (Fighter II style) — their excess beyond capacity spills
-  // into the fleet pool instead of forcing removals, and counting them here
-  // would wrongly evict OTHER cargo (infantry) for an overflow that the
-  // fleet-pool driver already prices in.
-  const carriedTypes: {
-    baseType: UnitBaseType
-    cost: number
-  }[] = []
-  for (const baseType of UNIT_TYPES) {
-    if (freeCargo.has(baseType)) continue
-    const stats = api.getUnitStats(baseType)
-    if (!stats || stats.CAPACITY_COST == null) continue
-    if (typeof stats.FLEET_POOL_COST === 'number') continue
-    const count = api.surface.countUnits(baseType, {
-      includeVariants: true,
-    })
-    if (count === 0) continue
-    carriedTypes.push({
-      baseType,
-      cost: stats.CAPACITY_COST,
-    })
+  const remove = (type: UnitType, includeVariants: boolean) => {
+    const entry = cargo.get(parseUnitLocator(type).baseType)
+    if (!entry?.count || (capacity > 0 && !entry.cost)) return
+    const amount =
+      capacity === 0
+        ? entry.count
+        : Math.min(entry.count, Math.ceil(excess / entry.cost))
+    const units = api.surface
+      .getUnits(type, { includeVariants })
+      .slice(0, amount)
+    if (!units.length) return
+    api.removeUnits(units)
+    entry.count -= units.length
+    excess -= units.length * entry.cost
   }
 
-  if (carriedTypes.length === 0) return
-
-  // If no capacity at all, remove all (non-exempt) carried units
-  if (totalCapacity === 0) {
-    for (const { baseType } of carriedTypes) {
-      const units = api.surface.getUnits(baseType, {
-        includeVariants: true,
-      })
-      for (const unitId of units) {
-        api.removeUnits(unitId)
-      }
-    }
-    return
+  for (const type of removePriority) {
+    remove(type, false)
+    if (capacity > 0 && excess <= 0) return
   }
-
-  // Compute total cost
-  let totalCost = 0
-  for (const { baseType, cost } of carriedTypes) {
-    totalCost +=
-      cost *
-      api.surface.countUnits(baseType, {
-        includeVariants: true,
-      })
-  }
-
-  if (totalCost <= totalCapacity) return
-
-  // Remove excess units by priority (exempt types are absent from
-  // carriedTypes and skipped)
-  let excess = totalCost - totalCapacity
-
-  for (const priorityType of removePriority) {
-    if (excess <= 0) break
-
-    const { baseType } = parseUnitLocator(priorityType)
-    const info = carriedTypes.find(
-      c => c.baseType === baseType || c.baseType === priorityType,
-    )
-    if (!info) continue
-    const stats = api.getUnitStats(baseType)
-    if (!stats || stats.CAPACITY_COST == null) continue
-
-    while (excess > 0) {
-      const units = api.surface.getUnits(priorityType)
-      if (units.length === 0) break
-      api.removeUnits(units[0])
-      excess -= stats.CAPACITY_COST
-    }
+  // A variant created during combat may be absent from the setup list.
+  for (const type of cargo.keys()) {
+    remove(type, true)
+    if (capacity > 0 && excess <= 0) return
   }
 }

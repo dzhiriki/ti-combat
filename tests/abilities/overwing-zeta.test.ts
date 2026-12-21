@@ -178,6 +178,31 @@ describe.forEachSide('OVERWING_ZETA', () => {
     expect(t.attacker.units.CARRIER).toBeUndefined() // removed (lowest priority)
   })
 
+  it('ENOUGH_FLEET_POOL leaves space for a ship when Fighter II units are carried', () => {
+    const t = combatTest({
+      mode: 'SPACE',
+      attacker: {
+        faction: 'COUNCIL_KELERES',
+        units: { CARRIER: 1, FIGHTER: 4 },
+        upgrades: ['FIGHTER'],
+        abilities: {
+          OVERWING_ZETA: {
+            isEnabled: true,
+            strategy: 'ENOUGH_FLEET_POOL',
+            ships: [['CRUISER', 1]],
+          },
+          FLEET_POOL: { isEnabled: true, fleetPool: 2 },
+        },
+      },
+      defender: { faction: 'ARBOREC', units: { CRUISER: 1 } },
+    })
+
+    t.advanceTo('SPACE_COMBAT')
+    t.advanceRound()
+    expect(t.attacker.units.CRUISER).toHaveLength(1)
+    expect(t.attacker.units.FIGHTER).toHaveLength(4)
+  })
+
   it('ENOUGH_FLEET_POOL waits until there is room', () => {
     const t = combatTest({
       mode: 'SPACE',
